@@ -18,6 +18,7 @@ while [ "$#" -gt 0 ]; do
 		printf 'usage: ./deploy.sh [--deps] [--session] [--lock] [--fonts]\n\n'
 		printf 'build and install the jOS desktop bundle to PREFIX (default: ~/.local).\n'
 		printf 'normal installs clone or update ~/bin and install its helpers using sudo.\n'
+		printf 'wallpapers are cloned to ~/Pictures/walls if the path is absent.\n'
 		printf '  --deps     install debian, ubuntu, or arch dependencies using sudo\n'
 		printf '  --session  add jOS to the system x11 session menu using sudo\n'
 		printf '  --fonts    download and install the ttf-all-the-icons font collection\n'
@@ -101,6 +102,11 @@ if [ -z "${DESTDIR:-}" ]; then
 		sed -i 's/^flameshot config --showgelp false  gui /flameshot gui /' ss
 		sudo make install
 	)
+	pictures=$HOME/Pictures
+	mkdir -p "$pictures"
+	if [ ! -e "$pictures/walls" ] && [ ! -L "$pictures/walls" ]; then
+		git clone --depth 1 https://github.com/dharmx/walls "$pictures/walls"
+	fi
 fi
 if [ "$fonts" = true ]; then
 	PREFIX="$prefix" DESTDIR="${DESTDIR:-}" "$script_dir/install-fonts.sh"

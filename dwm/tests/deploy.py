@@ -23,7 +23,9 @@ with tempfile.TemporaryDirectory(prefix='dwm-deploy-') as directory:
     git = bindir / 'git'
     git.write_text('#!/bin/sh\nset -eu\nprintf "%s\\n" "$*" >> "$TRACE"\n'
                    'case "$1:$3" in\n'
-                   'clone:1) mkdir -p "$5/.git"; touch "$5/ss" ;;\n'
+                   'clone:1)\n'
+                   '    [ -d "${5%/*}" ]; mkdir -p "$5/.git"\n'
+                   '    if [ "${5##*/}" = bin ]; then touch "$5/ss"; fi ;;\n'
                    '-C:config) printf "git:void717doll/bin.git\\n" ;;\n'
                    '-C:pull) [ "$4" = --ff-only ] ;;\n'
                    '-C:archive) tar -cf "$6" -C "$2" ss ;;\n'
@@ -46,6 +48,8 @@ with tempfile.TemporaryDirectory(prefix='dwm-deploy-') as directory:
     assert calls[0] == f'clone --depth 1 https://github.com/void717doll/bin {home / "bin"}'
     assert (home / 'bin/.git').is_dir()
     assert calls[2] == 'make install'
+    assert calls[3] == f'clone --depth 1 https://github.com/dharmx/walls {home / "Pictures/walls"}'
+    assert (home / 'Pictures/walls/.git').is_dir()
     assert not Path(calls[1].split()[-2]).parent.exists()
     remove = next(call for call in calls if call.startswith('rm -f '))
     for name in ('dwm.desktop', 'dwm-local.desktop', 'jwm.desktop',
@@ -60,5 +64,6 @@ with tempfile.TemporaryDirectory(prefix='dwm-deploy-') as directory:
     calls = trace.read_text().splitlines()
     assert calls[1] == f'-C {home / "bin"} pull --ff-only'
     assert calls[3] == 'make install'
+    assert all('dharmx/walls' not in call for call in calls)
 
 print('session deployment removes duplicate wm entries and installs jOS with dwm: passed (sudo mocked)')
