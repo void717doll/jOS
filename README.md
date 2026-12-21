@@ -96,8 +96,8 @@ networkmanager sees and manages the adapter.
 | --- | --- |
 | `super` + `enter` | open terminal |
 | `super` + `space` | open app launcher |
-| `super` + `shift` + `t` | theme picker |
-| `super` + `ctrl` + `shift` + `t` | cherry tiling |
+| `super` + `shift` + `l` | theme picker |
+| `super` + `shift` + `t` | cherry tiling |
 | `super` + `shift` + `f` | berry floating |
 | `super` + `shift` + `p` | show or hide window titles |
 | `super` + `shift` + `c` | center the floating window |
