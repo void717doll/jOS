@@ -1,0 +1,182 @@
+#!/bin/sh
+set -eu
+
+fail() {
+	printf 'dwm: %s\n' "$*" >&2
+	if command -v dunstify >/dev/null 2>&1; then
+		timeout 2 dunstify -a dwm -u critical 'desktop action failed' "$*" || :
+	fi
+	exit 1
+}
+
+set_brightness() {
+	if command -v brightnessctl >/dev/null 2>&1; then
+		timeout 2 brightnessctl -c backlight --min-value=1 set "$1"
+	else
+		timeout 2 xbacklight "$2" "$3"
+	fi
+}
+
+action=${1:-}
+bindir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+case "$action" in
+network)
+	exec "$bindir/dwm-network"
+	;;
+bluetooth)
+	exec "$bindir/dwm-bluetooth"
+	;;
+power-profile)
+	current=$(timeout 3 powerprofilesctl get 2>/dev/null) || current=
+	[ "$current" != power-saver ] || current='power saver'
+	choice=$(
+		{
+			for label in 'power saver' balanced performance; do
+				[ "$label" != "$current" ] || printf 'selected: '
+				printf '%s\n' "$label"
+			done
+			printf 'show usage\n'
+		} | dmenu -i -l 4 -p 'power profile'
+	) || exit 0
+	choice=${choice#selected: }
+	case "$choice" in
+	'show usage') exec "$bindir/dwm-battery" ;;
+	'power saver') profile=power-saver; brightness=35 ;;
+	balanced) profile=balanced; brightness=60 ;;
+	performance) profile=performance; brightness=85 ;;
+	*) exit 0 ;;
+	esac
+	command -v powerprofilesctl >/dev/null 2>&1 ||
+		fail 'power-profiles-daemon is missing. run ./deploy.sh to install it'
+	error=$(timeout 5 powerprofilesctl set "$profile" 2>&1) ||
+		fail "could not set $choice: ${error:-request timed out}"
+	current=$(timeout 3 powerprofilesctl get 2>&1) ||
+		fail "could not verify $choice: ${current:-request timed out}"
+	[ "$current" = "$profile" ] || fail "requested $choice, active profile is $current"
+	set_brightness "$brightness%" -set "$brightness" >/dev/null 2>&1 ||
+		fail "$choice is active, but screen brightness could not be changed"
+	if command -v dunstify >/dev/null 2>&1; then
+		timeout 2 dunstify -a dwm -h string:x-dunst-stack-tag:dwm-power-profile \
+			"power profile: $choice" "brightness: $brightness%" || :
+	fi
+	;;
+keep-awake)
+	[ -n "${DWM_KEEP_AWAKE:-}" ] || fail 'keep awake needs a jOS session'
+	if [ -f "$DWM_KEEP_AWAKE" ]; then
+		rm -f "$DWM_KEEP_AWAKE"
+	else
+		touch "$DWM_KEEP_AWAKE" || fail 'could not turn on keep awake'
+	fi
+	if [ -r "$DWM_KEEP_AWAKE.media" ] && read -r pid < "$DWM_KEEP_AWAKE.media"; then
+		case "$pid" in
+		''|*[!0-9]*|0|1) ;;
+		*) kill -USR1 "$pid" 2>/dev/null || : ;;
+		esac
+	fi
+	if [ -p "$DWM_KEEP_AWAKE.status" ]; then
+		timeout 0.2 sh -c 'printf "keep-awake\n" > "$1"' sh "$DWM_KEEP_AWAKE.status" || :
+	fi
+	if [ -f "$DWM_KEEP_AWAKE" ] && command -v dunstify >/dev/null 2>&1; then
+		timeout 2 dunstify -a dwm -h string:x-dunst-stack-tag:dwm-keep-awake \
+			'keep awake is on' || :
+	fi
+	;;
+logout)
+	choice=$(printf 'cancel\nlog out\n' | dmenu -i -p 'session:') || exit 0
+	[ "$choice" = 'log out' ] || exit 0
+	exec xprop -root -f _DWM_LOGOUT 8s -set _DWM_LOGOUT yes
+	;;
+volume-up|volume-down|volume-up-small|volume-down-small|mute|mic-mute)
+	command -v pactl >/dev/null 2>&1 || fail 'audio controls need pactl'
+	case "$action" in
+	volume-*)
+		case "$action" in
+		volume-up) step=5 ;;
+		volume-down) step=-5 ;;
+		volume-up-small) step=1 ;;
+		volume-down-small) step=-1 ;;
+		esac
+		levels=$(LC_ALL=C pactl get-sink-volume @DEFAULT_SINK@) || fail 'could not read audio volume'
+		targets=$(printf '%s\n' "$levels" | awk -v step="$step" '{
+			for (i = 1; i <= NF; i++) {
+				if ($i !~ /^[0-9]+%$/) continue
+				sub(/%$/, "", $i)
+				value = $i + step
+				if (value < 0) value = 0
+				if (value > 100) value = 100
+				printf "%d%%\n", value
+			}
+		}')
+		[ -n "$targets" ] || fail 'could not read audio volume'
+		# targets contains only numeric percentages, one per audio channel.
+		set -- $targets
+		pactl set-sink-volume @DEFAULT_SINK@ "$@"
+		;;
+	mute) pactl set-sink-mute @DEFAULT_SINK@ toggle ;;
+	mic-mute) pactl set-source-mute @DEFAULT_SOURCE@ toggle ;;
+	esac
+	if [ "$action" = mic-mute ]; then
+		exec "$bindir/dwm-status" --notify microphone
+	fi
+	exec "$bindir/dwm-status" --notify volume
+	;;
+brightness-*)
+	case "$action" in
+	brightness-up) value=+10%; direction=-inc; step=10 ;;
+	brightness-down) value=10%-; direction=-dec; step=10 ;;
+	brightness-up-small) value=+1%; direction=-inc; step=1 ;;
+	brightness-down-small) value=1%-; direction=-dec; step=1 ;;
+	*) fail 'unknown brightness action' ;;
+	esac
+	if ! command -v brightnessctl >/dev/null 2>&1 && ! command -v xbacklight >/dev/null 2>&1; then
+		fail 'brightness controls need brightnessctl or xbacklight'
+	fi
+	set_brightness "$value" "$direction" "$step" || fail 'could not change brightness; check backlight permissions'
+	exec "$bindir/dwm-status" --notify brightness
+	;;
+PlayPause|Pause|Next|Previous|Stop)
+	command -v dbus-send >/dev/null 2>&1 || fail 'media controls need dbus-send'
+	players=$(timeout 2 dbus-send --session --print-reply --dest=org.freedesktop.DBus \
+		/org/freedesktop/DBus org.freedesktop.DBus.ListNames |
+		awk -F '"' '/string "org\.mpris\.MediaPlayer2\./ { print $2 }')
+	selected=
+	for player in $players; do
+		[ -n "$selected" ] || selected=$player
+		status=$(timeout 2 dbus-send --session --print-reply --dest="$player" \
+			/org/mpris/MediaPlayer2 org.freedesktop.DBus.Properties.Get \
+			string:org.mpris.MediaPlayer2.Player string:PlaybackStatus 2>/dev/null) || continue
+		case "$status" in
+		*'"Playing"'*)
+			selected=$player
+			break
+			;;
+		esac
+	done
+	[ -n "$selected" ] || exit 0
+	exec timeout 2 dbus-send --session --print-reply --dest="$selected" \
+		/org/mpris/MediaPlayer2 "org.mpris.MediaPlayer2.Player.$action"
+	;;
+lock)
+	exec "$bindir/dwm-lock"
+	;;
+clipboard)
+	if command -v copyq >/dev/null 2>&1; then
+		exec copyq toggle
+	fi
+	fail 'clipboard history needs copyq'
+	;;
+screenshot)
+	command -v flameshot >/dev/null 2>&1 || fail 'screenshots need flameshot'
+	exec flameshot gui
+	;;
+emoji)
+	data=/usr/share/unicode/emoji/emoji-test.txt
+	[ -r "$data" ] || fail 'emoji selection needs unicode-data'
+	command -v xclip >/dev/null 2>&1 || fail 'emoji selection needs xclip'
+	choice=$(awk -F '# ' '/; fully-qualified/ { sub(/ E[0-9.]+ /, " ", $2); print $2 }' "$data" |
+		dmenu -i -l 12 -p 'emoji:') || exit 0
+	[ -n "$choice" ] || exit 0
+	printf '%s' "${choice%% *}" | xclip -selection clipboard
+	;;
+*) fail 'unknown desktop action' ;;
+esac

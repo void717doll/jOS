@@ -1,0 +1,10 @@
+#!/bin/sh
+bindir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+PATH="$bindir:$PATH:${CARGO_HOME:-$HOME/.cargo}/bin"
+if ! command -v xcolor >/dev/null 2>&1; then
+	printf 'col: xcolor is missing. run jOS ./deploy.sh --deps to install it.\n' >&2
+	exit 127
+fi
+color=$(xcolor "$@") || exit "$?"
+[ -n "$color" ] || exit 0
+printf '%s\n' "$color" | xclip -selection clipboard

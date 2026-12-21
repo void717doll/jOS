@@ -1,0 +1,84 @@
+#!/bin/sh
+set -eu
+
+inhibited=0
+inhibitor=
+restore_dpms=0
+wake=0
+timer=
+worker=${DWM_KEEP_AWAKE:+$DWM_KEEP_AWAKE.media}
+
+media_playing() {
+	players=$(timeout 2 dbus-send --session --print-reply --dest=org.freedesktop.DBus \
+		/org/freedesktop/DBus org.freedesktop.DBus.ListNames 2>/dev/null |
+		awk -F '"' '/string "org\.mpris\.MediaPlayer2\./ { print $2 }') || return 1
+	for player in $players; do
+		status=$(timeout 1 dbus-send --session --print-reply --dest="$player" \
+			/org/mpris/MediaPlayer2 org.freedesktop.DBus.Properties.Get \
+			string:org.mpris.MediaPlayer2.Player string:PlaybackStatus 2>/dev/null || :)
+		case "$status" in
+		*'"Playing"'*) return 0 ;;
+		esac
+	done
+	return 1
+}
+
+stop_inhibitor() {
+	if [ -n "$inhibitor" ]; then
+		kill "$inhibitor" 2>/dev/null || :
+		wait "$inhibitor" 2>/dev/null || :
+		inhibitor=
+	fi
+}
+
+restore_idle() {
+	if [ "$inhibited" -eq 1 ]; then
+		xset s 300 300 || :
+		xset s reset || :
+		if [ "$restore_dpms" -eq 1 ]; then
+			xset +dpms || :
+			restore_dpms=0
+		fi
+		inhibited=0
+	fi
+	stop_inhibitor
+}
+
+cleanup() {
+	[ -z "$timer" ] || kill "$timer" 2>/dev/null || :
+	[ -z "$worker" ] || rm -f "$worker"
+	restore_idle
+}
+trap 'exit 0' HUP INT TERM
+trap 'wake=1' USR1
+trap cleanup EXIT
+[ -z "$worker" ] || printf '%s\n' "$$" > "$worker"
+
+while :; do
+	wake=0
+	if [ -f "${DWM_KEEP_AWAKE:-}" ] || media_playing; then
+		if [ "$inhibited" -eq 0 ]; then
+			xset s off || :
+			if LC_ALL=C xset q | grep -q 'DPMS is Enabled' && xset -dpms; then
+				restore_dpms=1
+			fi
+			inhibited=1
+			if command -v systemd-inhibit >/dev/null 2>&1; then
+				systemd-inhibit --what=idle --mode=block --who=jOS \
+					--why='keep screen awake' sleep infinity >/dev/null 2>&1 &
+				inhibitor=$!
+			fi
+		fi
+	else
+		restore_idle
+	fi
+	[ "$wake" -eq 0 ] || continue
+	sleep 2 &
+	timer=$!
+	[ "$wake" -eq 1 ] || wait "$timer" || :
+	if [ "$wake" -eq 1 ]; then
+		kill "$timer" 2>/dev/null || :
+		wait "$timer" 2>/dev/null || :
+	fi
+	timer=
+done
