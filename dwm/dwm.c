@@ -110,7 +110,7 @@ struct Client {
 	int bw, oldbw, depth;
 	int ishidden, snapmode, savedfloating;
 	int savedx, savedy, savedw, savedh;
-	int floatx, floaty, floatw, floath, floatvalid, alwaysfloating, ismpv;
+	int floatx, floaty, floatw, floath, floatvalid, alwaysfloating, ismpv, isark;
 	int titlex, titlew;
 	unsigned int tags;
 	int isfixed, isfloating, isurgent, neverfocus, oldstate, isfullscreen;
@@ -403,6 +403,7 @@ applyrules(Client *c)
 	class    = ch.res_class ? ch.res_class : broken;
 	instance = ch.res_name  ? ch.res_name  : broken;
 	c->ismpv = !strcmp(class, "mpv") || !strcmp(class, "Mpv") || !strcmp(instance, "mpv");
+	c->isark = !strcmp(class, "ark") || !strcmp(class, "Ark") || !strcmp(instance, "ark");
 
 	for (i = 0; i < LENGTH(rules); i++) {
 		r = &rules[i];
@@ -417,6 +418,7 @@ applyrules(Client *c)
 				c->mon = m;
 		}
 	}
+	c->isfloating |= c->isark;
 	if (ch.res_class)
 		XFree(ch.res_class);
 	if (ch.res_name)
@@ -2576,7 +2578,7 @@ togglefloating(const Arg *arg)
 {
 	if (!selmon->sel)
 		return;
-	if (selmon->sel->isfullscreen) /* no support for fullscreen windows */
+	if (selmon->sel->isfullscreen || selmon->sel->isark)
 		return;
 	selmon->sel->snapmode = 0;
 	selmon->sel->isfloating = !selmon->sel->isfloating || selmon->sel->isfixed;

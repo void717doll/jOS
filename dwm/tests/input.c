@@ -202,6 +202,11 @@ int __wrap_XFlush(Display *display) { flushed++; return 1; }
 
 Status __wrap_XGetClassHint(Display *display, Window window, XClassHint *hint)
 {
+	if (window == 904) {
+		hint->res_name = strdup("ark");
+		hint->res_class = strdup("ark");
+		return 1;
+	}
 	if (window == 102 || window == 103) {
 		hint->res_name = strdup(window == 103 ? "mpv" : "copyq");
 		hint->res_class = strdup(window == 103 ? "mpv" : "copyq");
@@ -263,6 +268,17 @@ KeySym __wrap_XKeycodeToKeysym(Display *display, KeyCode code, int index)
 int
 main(void)
 {
+	{
+		Monitor m = {.tagset = {1, 1}};
+		mons = selmon = &m;
+		Client ark = {.win = 904, .mon = selmon};
+		applyrules(&ark);
+		assert(ark.isfloating);
+		selmon->sel = &ark;
+		togglefloating(NULL);
+		assert(ark.isfloating);
+		mons = selmon = NULL;
+	}
 	Monitor monitor = {.lt = {&layouts[0]}};
 	Client client = {0};
 	XEvent focus_event = {.xfocus = {.mode = NotifyGrab, .window = 2}};
@@ -1125,7 +1141,7 @@ main(void)
 		for (size_t i = 0; i < LENGTH(keys); i++) {
 			if (keys[i].mod == (MODKEY|ShiftMask) && keys[i].func == setmode)
 				floatingkey |= keys[i].keysym == XK_f && keys[i].arg.i == 1;
-			if (keys[i].mod == (MODKEY|ControlMask|ShiftMask) && keys[i].func == setmode)
+			if (keys[i].mod == (MODKEY|ShiftMask) && keys[i].func == setmode)
 				tiledkey |= keys[i].keysym == XK_t && keys[i].arg.i == 0;
 		}
 		assert(floatingkey && tiledkey);
