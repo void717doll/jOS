@@ -181,6 +181,18 @@ esac
     assert trace.read_text().count('notice\n') == 3, 'power alert did not rearm after disconnect'
     trace.write_text('')
 
+    (ac / 'online').write_text('0\n')
+    run('--check-battery')
+    trace.write_text('')
+    script(bindir / 'dunstify', r"""
+if [ "$1" = -C ]; then
+    echo "close $2" >> "$TRACE"
+    exit 0
+fi
+printf "notice\n%s\n" "$*" >> "$TRACE"
+echo 42
+""")
+
     def charge(value, state='Discharging'):
         (battery / 'capacity').write_text(str(value) + '\n')
         (battery / 'status').write_text(state + '\n')
@@ -194,6 +206,7 @@ esac
     assert '\x01 \x0220%\x01' in Path(str(trace) + '.bar').read_text()
     for value in (20, 19, 21, 20):
         assert charge(value) == 1, 'low battery alerts repeated around the threshold'
+    assert trace.read_text().count('close 42') == 1
     assert charge(5) == 2
     assert '-u critical -t 0 -c battery.critical' in trace.read_text()
     run('--refresh')
@@ -201,6 +214,7 @@ esac
     assert charge(4) == 2
     for state in ('Charging', 'Discharging', 'Charging', 'Discharging'):
         assert charge(5, state) == 2, 'plugging in briefly repeated a low-battery alert'
+    assert trace.read_text().count('close 42') == 2
     assert charge(50) == 2
     assert charge(80, 'Full') == 3
     for value, state in ((80, 'Full'), (79, 'Discharging'), (80, 'Charging'), (80, 'Full')):
@@ -215,6 +229,14 @@ esac
     assert trace.read_text().count('notice\n') == 5
 
     (battery / 'present').write_text('1\n')
+    saved_trace = trace.read_text()
+    charge(20)
+    (ac / 'online').write_text('1\n')
+    charge(5)
+    assert trace.read_text().endswith('close 42\n')
+    (ac / 'online').write_text('0\n')
+    charge(30)
+    trace.write_text(saved_trace)
     script(bindir / 'dunstify', 'exit 1\n')
     charge(30)
     charge(20)

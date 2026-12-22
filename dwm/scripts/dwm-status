@@ -155,8 +155,12 @@ status() {
 }
 
 battery_notice() {
-	timeout 2 dunstify -a dwm-battery -u "$1" -t "$2" -c "battery.$3" \
-		-h "string:x-dunst-stack-tag:dwm-battery-${device##*/}" "$4" "$capacity%"
+	local id
+	id=$(timeout 2 dunstify -p -a dwm-battery -u "$1" -t "$2" -c "battery.$3" \
+		-h "string:x-dunst-stack-tag:dwm-battery-${device##*/}" "$4" "$capacity%") || return 1
+	if [ "$2" = 0 ] && [[ $id =~ ^[1-9][0-9]*$ ]]; then
+		printf '%s %s\n' "$id" "$3" > "$notice_dir/$name"
+	fi
 }
 
 power_notice() {
@@ -183,7 +187,9 @@ power_sound() {
 check_battery() (
 	command -v dunstify >/dev/null 2>&1 || return 0
 	state_dir=${XDG_STATE_HOME:-"$HOME/.local/state"}/dwm/battery
-	mkdir -p "$state_dir" || return 1
+	notice_dir=${XDG_RUNTIME_DIR:-${XDG_CACHE_HOME:-"$HOME/.cache"}}/dwm/battery-notices
+	declare -A active
+	mkdir -p "$state_dir" "$notice_dir" || return 1
 	exec 9>"$state_dir/.lock"
 	flock -n 9 || return 0
 	ac_online=0
@@ -213,7 +219,8 @@ check_battery() (
 		capacity=$(cat "$device/capacity" 2>/dev/null) || continue
 		case "$capacity" in ''|*[!0-9]*) continue ;; esac
 		state=$(cat "$device/status" 2>/dev/null) || continue
-		state_file=$state_dir/${device##*/}
+		name=${device##*/}
+		state_file=$state_dir/$name
 		flags=0
 		full_at=0
 		[ ! -r "$state_file" ] || read -r flags full_at < "$state_file"
@@ -227,11 +234,15 @@ check_battery() (
 		if [ "$state" != Full ] && [ "$capacity" -le "$((full_at - 5))" ]; then
 			flags=$((flags & ~4))
 		fi
-		if [ "$state" = Discharging ] && [ "$capacity" -le 5 ]; then
+		if [ "$ac_online" = 0 ] && [ "$state" = Discharging ] && [ "$capacity" -le 20 ]; then
+			active[$name]=low
+			[ "$capacity" -gt 5 ] || active[$name]=critical
+		fi
+		if [[ ${active[$name]} = critical ]]; then
 			if [ "$((flags & 2))" = 0 ] && battery_notice critical 0 critical 'battery critically low'; then
 				flags=$((flags | 3))
 			fi
-		elif [ "$state" = Discharging ] && [ "$capacity" -le 20 ]; then
+		elif [[ ${active[$name]} = low ]]; then
 			if [ "$((flags & 1))" = 0 ] && battery_notice normal 0 low 'battery low'; then
 				flags=$((flags | 1))
 			fi
@@ -243,6 +254,15 @@ check_battery() (
 		fi
 		if [ "$flags" != "$previous_flags" ] || [ "$full_at" != "$previous_full_at" ]; then
 			printf '%s %s\n' "$flags" "$full_at" > "$state_file.tmp" && mv "$state_file.tmp" "$state_file"
+		fi
+	done
+	for notice in "$notice_dir"/*; do
+		[ -f "$notice" ] || continue
+		read -r id level < "$notice"
+		[[ ${active[${notice##*/}]} = "$level" ]] && continue
+		[[ $id =~ ^[1-9][0-9]*$ ]] || continue
+		if timeout 2 dunstify -C "$id"; then
+			rm -f "$notice"
 		fi
 	done
 )
