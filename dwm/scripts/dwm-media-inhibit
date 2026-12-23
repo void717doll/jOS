@@ -1,11 +1,11 @@
-#!/bin/sh
+#!/bin/bash
 set -eu
 
 inhibited=0
 inhibitor=
 restore_dpms=0
-wake=0
-timer=
+events=$(mktemp -d)
+monitor=
 worker=${DWM_KEEP_AWAKE:+$DWM_KEEP_AWAKE.media}
 
 media_playing() {
@@ -45,17 +45,29 @@ restore_idle() {
 }
 
 cleanup() {
-	[ -z "$timer" ] || kill "$timer" 2>/dev/null || :
+	if [ -n "$monitor" ]; then
+		kill "$monitor" 2>/dev/null || :
+		wait "$monitor" 2>/dev/null || :
+	fi
+	exec 3>&-
+	rm -f "$events/media"
+	rmdir "$events"
 	[ -z "$worker" ] || rm -f "$worker"
 	restore_idle
 }
 trap 'exit 0' HUP INT TERM
-trap 'wake=1' USR1
 trap cleanup EXIT
+mkfifo "$events/media"
+exec 3<> "$events/media"
+trap 'echo wake >&3' USR1
+dbus-monitor --session \
+	"type='signal',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0namespace='org.mpris.MediaPlayer2'" \
+	"type='signal',path='/org/mpris/MediaPlayer2',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',arg0='org.mpris.MediaPlayer2.Player'" \
+	>&3 2>/dev/null &
+monitor=$!
 [ -z "$worker" ] || printf '%s\n' "$$" > "$worker"
 
 while :; do
-	wake=0
 	if [ -f "${DWM_KEEP_AWAKE:-}" ] || media_playing; then
 		if [ "$inhibited" -eq 0 ]; then
 			xset s off || :
@@ -72,13 +84,12 @@ while :; do
 	else
 		restore_idle
 	fi
-	[ "$wake" -eq 0 ] || continue
-	sleep 2 &
-	timer=$!
-	[ "$wake" -eq 1 ] || wait "$timer" || :
-	if [ "$wake" -eq 1 ]; then
-		kill "$timer" 2>/dev/null || :
-		wait "$timer" 2>/dev/null || :
-	fi
-	timer=
+	# ignore metadata and position updates. recheck occasionally for silent players.
+	interval=60
+	kill -0 "$monitor" 2>/dev/null || interval=5
+	while IFS= read -r -t "$interval" -u 3 line; do
+		case "$line" in
+		wake|*'member=NameOwnerChanged'*|*'string "PlaybackStatus"'*) break ;;
+		esac
+	done
 done

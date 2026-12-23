@@ -2,6 +2,8 @@
 import os
 from pathlib import Path
 import shutil
+import signal
+import time
 import subprocess
 import tempfile
 
@@ -317,6 +319,52 @@ esac
     trace.write_text('')
     subprocess.run([bindir / 'dwm-action', 'screenshot'], env=env, check=True)
     assert trace.read_text() == 'gui\n'
+
+    trace.write_text('')
+    awake = root / 'awake'
+    events = root / 'media-events'
+    os.mkfifo(events)
+    script(bindir / 'dbus-monitor', 'exec cat "$EVENTS"\n')
+    script(bindir / 'systemd-inhibit', 'exec sleep 15\n')
+    script(bindir / 'dbus-send', r'''
+case "$*" in
+*ListNames) echo scan >> "$TRACE"; echo 'string "org.mpris.MediaPlayer2.test"';;
+*Properties.Get*) printf 'variant string "%s"\n' "$(cat "$PLAYBACK")";;
+esac
+''')
+    playback = root / 'playback'
+    playback.write_text('Paused')
+    media_env = dict(env, EVENTS=str(events), PLAYBACK=str(playback), DWM_KEEP_AWAKE=str(awake))
+    fd = os.open(events, os.O_RDWR)
+    helper = subprocess.Popen([project / 'scripts/dwm-media-inhibit'], env=media_env)
+
+    def wait_trace(text, count=1):
+        for _ in range(100):
+            if trace.read_text().count(text) >= count:
+                return
+            time.sleep(0.02)
+        raise AssertionError(trace.read_text())
+
+    try:
+        wait_trace('scan')
+        os.write(fd, b'string "Metadata"\n')
+        time.sleep(2.2)
+        assert trace.read_text().count('scan') == 1
+        playback.write_text('Playing')
+        os.write(fd, b'string "PlaybackStatus"\n')
+        wait_trace('xset s off')
+        playback.write_text('Paused')
+        os.write(fd, b'signal member=NameOwnerChanged\n')
+        wait_trace('xset s reset')
+        awake.touch()
+        helper.send_signal(signal.SIGUSR1)
+        wait_trace('xset s off', 2)
+    finally:
+        helper.terminate()
+        helper.wait(timeout=3)
+        os.close(fd)
+    assert trace.read_text().count('xset s reset') == 2
+    assert not (root / 'awake.media').exists()
 
     env['PATH'] = f'{project.parent / "dmenu"}:/usr/bin:/bin'
     result = subprocess.run([project.parent / 'dmenu/dmenu_path'], env=env,
