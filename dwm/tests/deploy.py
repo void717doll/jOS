@@ -65,6 +65,8 @@ with tempfile.TemporaryDirectory(prefix='dwm-deploy-') as directory:
     assert 'Name=jOS\n' in desktop
     assert f'Exec={prefix}/bin/dwm-session\n' in desktop
     assert 'DesktopNames=dwm\n' in desktop
+    rule = config_dir / 'wireplumber/wireplumber.conf.d/60-jos-usb-audio.conf'
+    assert rule.read_bytes() == (project / rule.name).read_bytes()
     assert not (prefix / 'bin/xcolor').exists()
     if Path('/usr/share/applications/mpv.desktop').is_file():
         menu = config_dir / 'menus/applications.menu'

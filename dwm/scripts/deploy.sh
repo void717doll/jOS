@@ -140,6 +140,8 @@ if [ "$session" = true ]; then
 	sudo install -Dm644 "$prefix/share/xsessions/jos.desktop" /usr/share/xsessions/jos.desktop
 fi
 if [ -z "${DESTDIR:-}" ]; then
+	wireplumber=${XDG_CONFIG_HOME:-"$HOME/.config"}/wireplumber/wireplumber.conf.d
+	install -Dm644 "$source_dir/60-jos-usb-audio.conf" "$wireplumber/60-jos-usb-audio.conf"
 	xinitrc=$HOME/.xinitrc
 	if [ ! -L "$xinitrc" ] && { [ ! -e "$xinitrc" ] || { [ -f "$xinitrc" ] && [ ! -s "$xinitrc" ]; }; }; then
 		temporary=$(mktemp "$xinitrc.XXXXXX")
