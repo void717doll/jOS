@@ -316,9 +316,11 @@ with open(os.environ['BAR_LOG'], 'a') as output:
     output.write(json.dumps(sys.argv[2]) + '\\n')
 """)
     (bindir / 'xsetroot').chmod(0o755)
+    counts = root / 'counts'
+    script(bindir / 'dunstctl', 'echo count >> "$COUNTS"\nprintf "[]\\n"\n')
     bar_log = root / 'bar.log'
     daemon = subprocess.Popen([status], env=dict(env, TEST_TIME='6000',
-                              EVENTS=str(events), LIGHT=str(root / 'light'),
+                              COUNTS=str(counts), EVENTS=str(events), LIGHT=str(root / 'light'),
                               MONITOR_PID=str(root / 'monitor.pid'), BAR_LOG=str(bar_log)))
 
     def wait_bar(text, limit=1.5):
@@ -344,10 +346,11 @@ with open(os.environ['BAR_LOG'], 'a') as output:
         os.write(event_fd, b'backlight\n')
         time.sleep(0.3)
         assert len(bar_log.read_text().splitlines()) == paints, 'unchanged status repainted'
+        assert counts.read_text().splitlines() == ['count'], 'device events resampled notifications'
         (root / 'light').write_text('55')
-        wait_bar('\x01 55%\x01', 3)
+        wait_bar('\x01 55%\x01', 7)
         bluetooth_power.write_text('no\n')
-        wait_bar('\x18\x05 off\x19\x01', 3)
+        wait_bar('\x18\x05 off\x19\x01', 7)
     finally:
         daemon.terminate()
         daemon.wait(timeout=3)

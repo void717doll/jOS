@@ -47,10 +47,11 @@ brightness() {
 battery() {
 	local icon_color=
 	battery_text=
+	charging=0
 	for device in /sys/class/power_supply/*; do
-		[ -r "$device/type" ] && [ "$(cat "$device/type")" = Battery ] || continue
-		[ ! -r "$device/present" ] || [ "$(cat "$device/present")" = 1 ] || continue
-		capacity=$(cat "$device/capacity" 2>/dev/null) || continue
+		[ -r "$device/type" ] && [ "$(<"$device/type")" = Battery ] || continue
+		[ ! -r "$device/present" ] || [ "$(<"$device/present")" = 1 ] || continue
+		capacity=$(<"$device/capacity") 2>/dev/null || continue
 		case "$capacity" in ''|*[!0-9]*) continue ;; esac
 		battery_color=$(level_color "$capacity")
 		icon=''
@@ -59,7 +60,8 @@ battery() {
 		elif [ "$capacity" -ge 35 ]; then icon=''
 		elif [ "$capacity" -ge 10 ]; then icon=''
 		fi
-		if [ "$(cat "$device/status" 2>/dev/null)" = Charging ]; then
+		if [ "$(<"$device/status")" = Charging ]; then
+			charging=1
 			case "$(( $(date +%s) / 2 % 5 ))" in
 			0) icon='' ;;
 			1) icon='' ;;
@@ -109,9 +111,8 @@ cached() (
 	tail -n +2 "$file"
 )
 
-status() {
+sample_status() {
 	audio sink @DEFAULT_SINK@
-	brightness
 	weather=$(cached weather-oceanside 300 "$bindir/dwm-weather")
 	notification_text=
 	if notifications=$("$bindir/dwm-notifications" --count 2>/dev/null) && [[ $notifications =~ ^[1-9][0-9]*$ ]]; then
@@ -125,6 +126,14 @@ status() {
 			updates="    $count"
 		fi
 	fi
+	if [ "${1:-}" = color ]; then
+		wifi=$(cached wifi-levels 10 "$bindir/dwm-wifi" --color)
+	else
+		wifi=$("$bindir/dwm-wifi")
+	fi
+}
+
+status() {
 	awake=
 	if [ -n "${DWM_KEEP_AWAKE:-}" ]; then
 		awake_color='\005'
@@ -138,15 +147,11 @@ status() {
 		fi
 	fi
 	if [ "${1:-}" = color ]; then
-		battery color
-		wifi=$(cached wifi-levels 10 "$bindir/dwm-wifi" --color)
-		bluetooth=$("$bindir/dwm-bluetooth" --color)
 		printf "\\017%s\\020   \\001%s %s\\001   \\001%s %s\\001   %s   %s   \\032%s\\033%s%s%s   \\026%s %s\\027\n" \
 			"$battery_text" "$audio_icon" "$audio_text" "$light_icon" "$light_text" "$wifi" "$bluetooth" "$weather" "$notification_text" "$updates" "$awake" "$clock_icon" \
 			"$(date '+%m/%d/%Y %I:%M %p' | tr '[:upper:]' '[:lower:]')"
 	else
 		battery
-		wifi=$("$bindir/dwm-wifi")
 		bluetooth=$("$bindir/dwm-bluetooth" --status)
 		printf '%s   %s %s   %s %s   %s   %s   \032%s\033%s%s%s   %s %s\n' \
 			"$battery_text" "$audio_icon" "$audio_text" "$light_icon" "$light_text" "$wifi" "$bluetooth" "$weather" "$notification_text" "$updates" "$awake" "$clock_icon" \
@@ -194,12 +199,12 @@ check_battery() (
 	flock -n 9 || return 0
 	ac_online=0
 	for device in /sys/class/power_supply/*; do
-		[ -r "$device/type" ] && [ "$(cat "$device/type")" = Mains ] || continue
-		[ -r "$device/online" ] && [ "$(cat "$device/online")" = 1 ] && ac_online=1
+		[ -r "$device/type" ] && [ "$(<"$device/type")" = Mains ] || continue
+		[ -r "$device/online" ] && [ "$(<"$device/online")" = 1 ] && ac_online=1
 	done
 	ac_state=$state_dir/power
 	if [ -r "$ac_state" ]; then
-		previous_ac=$(cat "$ac_state")
+		previous_ac=$(<"$ac_state")
 		if [ "$ac_online" != "$previous_ac" ]; then
 			if [ "$ac_online" = 1 ]; then
 				power_notice connected || :
@@ -214,11 +219,11 @@ check_battery() (
 		printf '%s\n' "$ac_online" > "$ac_state.tmp" && mv "$ac_state.tmp" "$ac_state"
 	fi
 	for device in /sys/class/power_supply/*; do
-		[ -r "$device/type" ] && [ "$(cat "$device/type")" = Battery ] || continue
-		[ ! -r "$device/present" ] || [ "$(cat "$device/present")" = 1 ] || continue
-		capacity=$(cat "$device/capacity" 2>/dev/null) || continue
+		[ -r "$device/type" ] && [ "$(<"$device/type")" = Battery ] || continue
+		[ ! -r "$device/present" ] || [ "$(<"$device/present")" = 1 ] || continue
+		capacity=$(<"$device/capacity") 2>/dev/null || continue
 		case "$capacity" in ''|*[!0-9]*) continue ;; esac
-		state=$(cat "$device/status" 2>/dev/null) || continue
+		state=$(<"$device/status") || continue
 		name=${device##*/}
 		state_file=$state_dir/$name
 		flags=0
@@ -285,13 +290,25 @@ notify() {
 	fi
 }
 
+refresh() {
+	if [ -n "${DWM_KEEP_AWAKE:-}" ] && [ -p "$DWM_KEEP_AWAKE.status" ] &&
+		timeout 0.2 sh -c 'printf "%s\n" "$2" > "$1"' sh "$DWM_KEEP_AWAKE.status" "$1"; then
+		return
+	fi
+	sample_status color
+	brightness
+	battery color
+	bluetooth=$("$bindir/dwm-bluetooth" --color)
+	xsetroot -name "$(status color)"
+}
+
 case "${1:-}" in
---once) status ;;
+--once) sample_status; brightness; status ;;
 --check-battery) check_battery ;;
---refresh) xsetroot -name "$(status color)" ;;
+--refresh) refresh refresh ;;
 --notify)
 	notify "${2:-}"
-	xsetroot -name "$(status color)"
+	refresh "${2:-refresh}"
 	;;
 '')
 	events=$(mktemp -d) || exit 1
@@ -318,6 +335,10 @@ case "${1:-}" in
 	previous=
 	next_update_check=0
 	next_battery_sample=0
+	next_sample=0
+	next_poll=0
+	charging=0
+	event=
 	while :; do
 		if [ "$SECONDS" -ge "$next_update_check" ]; then
 			"$bindir/dwm-updates" --check 3>&- >/dev/null 2>&1 &
@@ -327,15 +348,37 @@ case "${1:-}" in
 			"$bindir/dwm-battery" --sample 3>&- >/dev/null 2>&1 &
 			next_battery_sample=$((SECONDS + 60))
 		fi
-		check_battery
+		# keep sampled values in this shell so device events only refresh affected fields.
+		if (( SECONDS >= next_sample )) || [[ $event == *refresh* ]]; then
+			sample_status color
+			next_sample=$((SECONDS + 10))
+		elif [[ $event == *volume* ]]; then
+			audio sink @DEFAULT_SINK@
+		fi
+		if (( SECONDS >= next_poll )) || [[ $event == *power_supply* ]]; then
+			check_battery
+			battery color
+		elif (( charging )); then
+			battery color
+		fi
+		if (( SECONDS >= next_poll )) || [[ $event == *backlight* || $event == *brightness* ]]; then
+			brightness
+		fi
+		if (( SECONDS >= next_poll )); then
+			bluetooth=$("$bindir/dwm-bluetooth" --color)
+			next_poll=$((SECONDS + 5))
+		fi
 		current=$(status color)
 		if [ "$current" != "$previous" ]; then
 			xsetroot -name "$current" || exit 1
 			previous=$current
 		fi
 		# device events wake the bar; polling covers drivers that emit no events.
-		if IFS= read -r -t 2 -u 3 event; then
-			while IFS= read -r -t 0.05 -u 3 event; do :; done
+		delay=$((next_poll - SECONDS))
+		(( charging && delay > 2 )) && delay=2
+		(( delay > 0 )) || { event=; continue; }
+		if IFS= read -r -t "$delay" -u 3 event; then
+			while IFS= read -r -t 0.05 -u 3 more; do event+=" $more"; done
 		fi
 	done
 	;;
