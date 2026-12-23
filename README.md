@@ -1,69 +1,86 @@
 # jOS
 
-a small x11 desktop bundle. 
-
-configs are bundled in `dwm/dunstrc` and `dwm/redshift.conf`.
-
-click the battery to choose power saver, balanced, performance, or show usage.
-switching profiles sets screen brightness to 35%, 60%, or 85%, respectively.
-the battery icon turns orange in power saver.
-the usage graph opens in `st`, and right-click opens it directly. it plots
-charge changes and charging state over the last day of saved readings.
-the wifi menu offers disconnect while connected.
-click the lightbulb in the bar to toggle keep awake. the bulb turns yellow
-and a notification appears when enabled. gray uses the normal idle rules.
+an x11 desktop built around dwm. switch between cherry tiling and berry
+floating with `super+shift+t` and `super+shift+f`.
 
 ## install
 
-on a fresh debian, ubuntu, or arch install, log in at a tty and run:
+from the repo root on debian, ubuntu, or arch, run as your regular user.
+the installer uses sudo for system changes.
 
 ```sh
 ./deploy.sh
 startx
 ```
 
-the first deploy installs dependencies including pipewire and wireplumber,
-fonts, and the screen locker, and
-creates `~/.xinitrc` to launch jOS, including when the file is empty. run
-`./deploy.sh setup` to repeat setup. if you have a custom `~/.xinitrc`,
-deploy keeps it and prints a direct
-`startx` command for jOS:
+the first run installs dependencies, fonts, and the screen locker. it writes
+`~/.xinitrc` only if the file is missing or empty. with a custom `~/.xinitrc`,
+start jOS from a tty with `startx "$HOME/.local/bin/dwm-session"`.
 
-```sh
-startx "$HOME/.local/bin/dwm-session"
-```
+| command | purpose |
+| --- | --- |
+| `./deploy.sh` | install or update |
+| `./deploy.sh setup` | repeat first-time setup |
+| `./deploy.sh --session` | add jOS to the login screen |
+| `./deploy.sh --media` | update mpv file associations and dolphin’s application menu |
+| `./deploy.sh --help` | list install and staging options |
 
-use `./deploy.sh --session` if you want jOS in an existing display manager's
-session menu. install updates with `./deploy.sh`. the default prefix is `~/.local`; set
-`PREFIX` to change it. deploy clones [bin](https://github.com/void717doll/bin)
-into `~/bin` or updates the existing checkout, then runs `sudo make install`
-to install capture helpers in `/usr/local/bin`.
-deploy also clones [dharmx/walls](https://github.com/dharmx/walls) into
-`~/Pictures/walls` if that path is absent.
-deploy registers mpv for supported audio, video, and images in
-`~/.config/mimeapps.list` (or `$XDG_CONFIG_HOME/mimeapps.list`).
-run `./deploy.sh --media` to update just the media associations.
-use `DESTDIR` to stage a package without installing the helpers. run
-`./deploy.sh --help` for options.
+### what deploy changes
 
-## tools
+- installs under `~/.local` unless you set `PREFIX`.
+- clones or updates [bin](https://github.com/void717doll/bin) in `~/bin`
+  and runs `sudo make install` for capture tools in `/usr/local/bin`.
+- clones [walls](https://github.com/dharmx/walls) if `~/Pictures/walls` is missing.
+- sets mpv as the default for supported audio, video, and image files in
+  `~/.config/mimeapps.list`.
+- installs a [wireplumber rule](dwm/60-jos-usb-audio.conf) that prefers usb
+  audio outputs over built-in speakers. microphone selection stays unchanged.
 
-- `col`: copies the color picked by [xcolor](https://github.com/Soft/xcolor)
-  using `xclip`. first setup and `./deploy.sh --deps` install xcolor with cargo if
-  it is missing. regular deploys skip the picker build.
+## shortcuts
 
-- `dwm`: customized window manager with cherry, berry, the status bar, and
-  desktop helpers.
-- `dmenu`: application launcher.
-- `st`: terminal.
-- `tabbed`: grouped windows.
-- `slock`: screen locker.
+`super` is the windows key. see [config.def.h](dwm/config.def.h) for all bindings.
 
-settings live in the source configs. user settings and session state go under
-`~/.config/dwm` and `~/.local/state/dwm`.
-jOS loads `~/.Xresources` on login, or `~/.Xdefaults` if it is missing.
-st, dmenu, and dwm share the `font`, `foreground`, and `background` resources.
-use a program prefix to override a shared setting, for example:
+| keys | action |
+| --- | --- |
+| `super+enter` | open st |
+| `super+space` | launch an app with dmenu |
+| `super+f` | open dolphin |
+| `super+v` | open clipboard history |
+| `super+n` / `super+shift+n` | wi-fi / bluetooth |
+| `super+shift+l` / `super+shift+w` | choose a theme / wallpaper |
+| `super+shift+k` | pick and copy a color |
+| `super+shift+y` / `super+shift+r` | take a screenshot / toggle recording |
+| `super+l` | lock the screen |
+| `super+shift+x` | log out |
+
+### windows
+
+| keys | action |
+| --- | --- |
+| `super+shift+t` / `super+shift+f` | tile / float windows |
+| `super+ctrl+space` | toggle floating for the focused window |
+| `super+shift+c` | center a floating window |
+| `super+arrow` | snap to an edge |
+| `super+shift+p` / `super+ctrl+b` | toggle window titles / status bar |
+| `alt+tab` / `alt+shift+tab` | switch windows forward / backward |
+| `super+w` | open the window list |
+| `super+1`–`9` | switch workspace |
+| `super+shift+1`–`9` | move the focused window to a workspace |
+| `super+shift+=` / `super+shift+-` | group windows in tabbed / detach a tab |
+| `ctrl+tab` / `ctrl+shift+tab` | next / previous tab |
+| `ctrl+shift+w` | close the selected tab |
+| `super+shift+q` | close the focused window |
+
+## power
+
+click the battery to choose a profile. power saver sets brightness to 35%,
+balanced to 60%, and performance to 85%. right-click for the last 24 hours
+of battery readings. click the lightbulb to keep the screen awake.
+
+## appearance
+
+jOS loads `~/.Xresources` on login and falls back to `~/.Xdefaults`.
+dwm, st, and dmenu share these defaults. use a program prefix for overrides.
 
 ```text
 *.font: monospace:size=12
@@ -74,59 +91,18 @@ dwm.selbordercolor: #666666
 dwm.titlebackground: #222222
 ```
 
-run `xrdb -merge ~/.Xresources` to reload colors in dwm and apply changes to
-newly opened terminals and menus. dwm reads font changes when it starts.
-dmenu flags such as `-fn` and `-sb` override resources for that invocation.
+run `xrdb -merge ~/.Xresources` to reload dwm colors. open new terminals and
+menus to see changes there. restart dwm for font changes.
 
-`dwm-themes` saves the chosen palette across logins. choose `xresources` to
-return to your own file. the built-in palettes come from
-[iTerm2 Color Schemes](https://github.com/mbadolato/iTerm2-Color-Schemes/tree/master/windowsterminal),
+`dwm-themes` remembers your palette. choose `xresources` to use your own file.
+palettes come from [iTerm2 Color Schemes](https://github.com/mbadolato/iTerm2-Color-Schemes/tree/master/windowsterminal),
 [Solarized](https://github.com/altercation/solarized/blob/master/xresources/solarized),
 and [Rosé Pine](https://github.com/rose-pine/kitty/blob/main/dist/rose-pine.conf).
-
-layout, title and bar visibility, and accent color are restored on login.
-if wifi shows no networks, run `nmcli device status` to see whether
-networkmanager sees and manages the adapter.
-
-## keybinds
-
-`super` is the windows key. `alt` is left alt.
-
-| keys | action |
-| --- | --- |
-| `super` + `enter` | open terminal |
-| `super` + `space` | open app launcher |
-| `super` + `shift` + `l` | theme picker |
-| `super` + `shift` + `t` | cherry tiling |
-| `super` + `shift` + `f` | berry floating |
-| `super` + `shift` + `p` | show or hide window titles |
-| `super` + `shift` + `c` | center the floating window |
-| `super` + `shift` + `k` | pick and copy a color |
-| `super` + `ctrl` + `space` | toggle floating for the focused window |
-| `super` + arrow keys | snap the focused window to an edge |
-| `alt` + `tab` / `shift` + `alt` + `tab` | switch visible windows |
-| `super` + `w` / top-left screen corner | open the clickable dmenu window list |
-| `super` + `shift` + `-` | detach the selected tab into its own window |
-| `super` + `1`–`9` | switch workspace |
-| `super` + `shift` + `1`–`9` | move window to workspace |
-| `super` + `n` / `super` + `shift` + `n` | wifi / bluetooth menu |
-| `super` + `l` | lock screen |
-| `super` + `shift` + `y` | take a screenshot with `ss` |
-| `super` + `shift` + `r` | start or stop recording with `rec` |
-
-grouped windows use tabbed controls: `ctrl` + `tab` switches tabs,
-`ctrl` + `shift` + `tab` switches backwards, and `ctrl` + `shift` + `w`
-closes the selected tab. in floating mode, hold `super` and drag a tabbed window
-to move the group.
-
-dmenu results can be selected by hovering and clicking. the dwm bar leaves
-window titles to tabbed for grouped windows, so the active tab title is not
-shown twice. closing the last tab shuts down its container cleanly.
 
 ## credits
 
 - dwm, dmenu, st, tabbed, and slock: suckless and their contributors.
-- berry: joshua ervin; floating movement and frames. see `dwm/LICENSE.berry`.
+- berry floating movement and frames by joshua ervin ([license](dwm/LICENSE.berry)).
 - dwm: alttab (viliamkovac1223), brightlight (elbachir-one), fancybar,
   colorfly, i3 master toggle, [fullgaps](https://dwm.suckless.org/patches/fullgaps/),
   and [systray](https://dwm.suckless.org/patches/systray/) (jan christoph
@@ -135,6 +111,3 @@ shown twice. closing the last tab shuts down its container cleanly.
 - st: xresources, alpha, anysize, blinking cursor, desktopentry, scrollback,
   autocomplete, clickurl, and drag-and-drop.
 - slock: [auto-timeout](https://tools.suckless.org/slock/patches/auto-timeout/).
-
-changes are integrated into the tools; no patch files are bundled. licenses
-stay beside each tool's source.
