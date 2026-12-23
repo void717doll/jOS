@@ -119,6 +119,7 @@ struct Client {
 	Monitor *mon;
 	Window win, titlebar;
 	int titlemapped, frameextent;
+	int paintedheight, paintedselected;
 	Window handles[8];
 	int handlesmapped;
 	unsigned int handlemask;
@@ -1185,7 +1186,8 @@ focus(Client *c)
 		detachstack(c);
 		attachstack(c);
 		grabbuttons(c);
-		XSetWindowBorder(dpy, c->win, scheme[SchemeSel][ColBorder].pixel);
+		if (!c->titlemapped)
+			XSetWindowBorder(dpy, c->win, scheme[SchemeSel][ColBorder].pixel);
 		setfocus(c);
 	} else {
 		XSetInputFocus(dpy, root, RevertToPointerRoot, CurrentTime);
@@ -2627,7 +2629,8 @@ unfocus(Client *c, int setfocus)
 	if (!c)
 		return;
 	grabbuttons(c);
-	XSetWindowBorder(dpy, c->win, scheme[SchemeNorm][ColBorder].pixel);
+	if (!c->titlemapped)
+		XSetWindowBorder(dpy, c->win, scheme[SchemeNorm][ColBorder].pixel);
 	if (setfocus) {
 		XSetInputFocus(dpy, root, RevertToPointerRoot, CurrentTime);
 		XDeleteProperty(dpy, root, netatom[NetActiveWindow]);
@@ -3229,10 +3232,12 @@ update_scheme(void)
 		scheme[i] = drw_scm_create(drw, colors[i], 3);
 	}
 	for (m = mons; m; m = m->next)
-		for (Client *c = m->clients; c; c = c->next)
+		for (Client *c = m->clients; c; c = c->next) {
+			c->paintedheight = 0;
 			if (!c->titlemapped)
 				XSetWindowBorder(dpy, c->win,
 					scheme[m == selmon && c == m->sel ? SchemeSel : SchemeNorm][ColBorder].pixel);
+		}
 	drawbars();
 }
 

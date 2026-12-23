@@ -15,7 +15,7 @@ static Bool pointervalid = True;
 static int handlecount, handledestroyed, handleboxes[8][4], handlemapped[8];
 static Cursor dragcursor;
 static int titlebox[4], titlemapped, clientx, clienty, clientheight;
-static int titlecleared, releasex, releasey;
+static int pixmaps, titlecleared, releasex, releasey;
 static int buttongrabs, focusgrabs;
 static unsigned long borderrows[4096], bordercolor, frameborder;
 static int borderheight, borderdepth;
@@ -44,6 +44,7 @@ Pixmap __wrap_XCreatePixmap(Display *display, Drawable drawable, unsigned int w,
 {
 	assert(!destroyedclient || drawable != destroyedclient);
 	assert(w == 1 && h > 0 && h <= LENGTH(borderrows));
+	pixmaps++;
 	borderheight = h;
 	borderdepth = depth;
 	return 3000;
@@ -960,6 +961,13 @@ main(void)
 		assert(clienty == 20 + title && clientheight == 232 - title);
 		assert(tab_event.xconfigure.y == clienty && tab_event.xconfigure.height == clientheight);
 		assert(titlecleared && !rendered[0]);
+		int allocations = pixmaps, clears = titlecleared;
+		drawtitlebar(&c);
+		resizeclient(&c, 15, 20, 320, 232);
+		assert(pixmaps == allocations && titlecleared == clears);
+		resizeclient(&c, 10, 20, 300, 240);
+		assert(pixmaps == allocations + 1);
+		resizeclient(&c, 10, 20, 300, 232);
 		for (int floating = 0; floating <= 1; floating++) {
 			m.lt[0] = &layouts[floating];
 			for (int selected = 0; selected <= 1; selected++) {

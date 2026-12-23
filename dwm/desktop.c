@@ -58,9 +58,14 @@ drawtitlebar(Client *c)
 	if (!titles || !c->titlebar || !c->titlemapped || c->isfullscreen)
 		return;
 	selected = c->mon == selmon && c == selmon->sel;
+	/* x keeps the installed border pixmap across moves and width changes. */
+	height = MAX(1, c->h - titleheight(c)) + 2 * c->bw;
+	if (c->paintedheight == height && c->paintedselected == selected)
+		return;
+	c->paintedheight = height;
+	c->paintedselected = selected;
 	XSetWindowBorder(dpy, c->titlebar, titlescheme[selected][ColBorder].pixel);
 	if (c->bw) {
-		height = MAX(1, c->h - titleheight(c)) + 2 * c->bw;
 		/* the client may already be gone while DestroyNotify is still queued. */
 		border = XCreatePixmap(dpy, root, 1, height, c->depth);
 		gc = XCreateGC(dpy, border, 0, NULL);
@@ -89,6 +94,7 @@ updatetitlebar(Client *c)
 		if (c->titlemapped)
 			XUnmapWindow(dpy, c->titlebar);
 		c->titlemapped = 0;
+		c->paintedheight = 0;
 		return;
 	}
 	XSetWindowBorderWidth(dpy, c->titlebar, c->bw);
