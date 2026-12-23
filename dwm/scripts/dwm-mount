@@ -134,7 +134,12 @@ command -v udisksctl >/dev/null 2>&1 || exit 0
 
 events=$(mktemp -d) || exit 1
 monitor=
+mount_monitor=
 cleanup() {
+	if [ -n "$mount_monitor" ]; then
+		kill "$mount_monitor" 2>/dev/null || :
+		wait "$mount_monitor" 2>/dev/null || :
+	fi
 	if [ -n "$monitor" ]; then
 		kill "$monitor" 2>/dev/null || :
 		wait "$monitor" 2>/dev/null || :
@@ -149,12 +154,16 @@ mkfifo "$events/block"
 udevadm monitor --udev --property --subsystem-match=block > "$events/block" 2>/dev/null &
 monitor=$!
 exec 3< "$events/block"
+# manual mounts can change without a block device event.
+stdbuf -oL findmnt --poll=mount,umount,move --raw --noheadings --output ACTION > "$events/block" 2>/dev/null &
+mount_monitor=$!
 action=
 device=
 devtype=
 while :; do
-	if IFS= read -r -t 2 -u 3 line; then
+	if IFS= read -r -t 60 -u 3 line; then
 		case "$line" in
+		mount|umount|move) check_mount_states ;;
 		ACTION=*) action=${line#ACTION=} ;;
 		DEVNAME=*) device=${line#DEVNAME=} ;;
 		DEVTYPE=*) devtype=${line#DEVTYPE=} ;;
@@ -179,10 +188,9 @@ while :; do
 		esac
 	else
 		read_status=$?
-		check_mount_states
 		if [ "$read_status" -eq 1 ]; then
-			wait "$monitor" 2>/dev/null || :
 			break
 		fi
+		kill -0 "$mount_monitor" 2>/dev/null || check_mount_states
 	fi
 done

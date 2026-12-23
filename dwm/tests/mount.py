@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 
 project = Path(__file__).resolve().parents[1]
 
@@ -32,6 +33,13 @@ esac
 ''')
     (bindir / 'lsblk').chmod(0o755)
     (bindir / 'findmnt').write_text(r'''#!/bin/sh
+case "$1" in
+--poll=*)
+    [ -n "${MANUAL:-}" ] || exit 0
+    touch "$UNMOUNTED"
+    echo umount
+    exec sleep 10;;
+esac
 [ -f "$MOUNTED" ] && [ ! -f "$UNMOUNTED" ] || exit 1
 [ "$2" = /dev/sdb1 ] || exit 1
 printf '/run/media/mia/USB_DATA\n'
@@ -44,6 +52,7 @@ case "$*" in
 'info --query=property --name=/dev/sdb1') printf 'ID_BUS=usb\nID_FS_LABEL=USB_DATA\n';;
 'info --query=property --name=/dev/nvme0n1p2') printf 'ID_BUS=ata\n';;
 monitor*)
+    [ -z "${MANUAL:-}" ] || exec sleep 10
     touch "$UNMOUNTED"
     printf 'ACTION=change\nDEVNAME=/dev/sdb1\nDEVTYPE=partition\nID_BUS=usb\n\n'
     printf 'ACTION=add\nDEVNAME=/dev/sdc\nDEVTYPE=disk\nID_BUS=usb\n\n'
@@ -72,6 +81,18 @@ esac
     assert trace.read_text().splitlines() == ['mount --block-device /dev/sdb1']
     assert 'disk mounted' in notice.read_text() and '/run/media/mia/USB_DATA' in notice.read_text()
 
+    notice.write_text('')
+    daemon = subprocess.Popen([helper], env=dict(env, MANUAL='yes'))
+    try:
+        for _ in range(100):
+            if 'disk unmounted' in notice.read_text():
+                break
+            time.sleep(0.02)
+        assert 'disk unmounted' in notice.read_text()
+    finally:
+        daemon.terminate()
+        daemon.wait(timeout=3)
+    unmounted.unlink()
     notice.write_text('')
     result = subprocess.run([helper], env=env, capture_output=True, text=True, timeout=5)
     assert result.returncode == 0, result.stderr
