@@ -112,7 +112,6 @@ cached() (
 )
 
 sample_status() {
-	audio sink @DEFAULT_SINK@
 	weather=$(cached weather-oceanside 300 "$bindir/dwm-weather")
 	notification_text=
 	if notifications=$("$bindir/dwm-notifications" --count 2>/dev/null) && [[ $notifications =~ ^[1-9][0-9]*$ ]]; then
@@ -295,6 +294,7 @@ refresh() {
 		timeout 0.2 sh -c 'printf "%s\n" "$2" > "$1"' sh "$DWM_KEEP_AWAKE.status" "$1"; then
 		return
 	fi
+	audio sink @DEFAULT_SINK@
 	sample_status color
 	brightness
 	battery color
@@ -303,7 +303,7 @@ refresh() {
 }
 
 case "${1:-}" in
---once) sample_status; brightness; status ;;
+--once) audio sink @DEFAULT_SINK@; sample_status; brightness; status ;;
 --check-battery) check_battery ;;
 --refresh) refresh refresh ;;
 --notify)
@@ -313,15 +313,21 @@ case "${1:-}" in
 '')
 	events=$(mktemp -d) || exit 1
 	monitor=
+	sampler=
+	wifi= weather= updates= notification_text=
 	device_events=${DWM_KEEP_AWAKE:+$DWM_KEEP_AWAKE.status}
 	device_events=${device_events:-$events/device}
 	cleanup() {
+		if [ -n "$sampler" ]; then
+			kill "$sampler" 2>/dev/null || :
+			wait "$sampler" 2>/dev/null || :
+		fi
 		if [ -n "$monitor" ]; then
 			kill "$monitor" 2>/dev/null || :
 			wait "$monitor" 2>/dev/null || :
 		fi
 		exec 3>&-
-		rm -f "$device_events"
+		rm -f "$device_events" "$events/sample"
 		rmdir "$events"
 	}
 	trap cleanup EXIT
@@ -348,10 +354,26 @@ case "${1:-}" in
 			"$bindir/dwm-battery" --sample 3>&- >/dev/null 2>&1 &
 			next_battery_sample=$((SECONDS + 60))
 		fi
-		# keep sampled values in this shell so device events only refresh affected fields.
-		if (( SECONDS >= next_sample )) || [[ $event == *refresh* ]]; then
-			sample_status color
+		# keep the previous sample visible while network and history queries run.
+		if [[ $event == *sample-ready* && -n $sampler ]]; then
+			wait "$sampler"
+			sampler=
+			mapfile -d '' -t fields < "$events/sample"
+			wifi=${fields[0]}
+			weather=${fields[1]}
+			notification_text=${fields[2]}
+			updates=${fields[3]}
+		fi
+		[[ $event == *refresh* ]] && next_sample=0
+		if (( SECONDS >= next_sample )) && [[ -z $sampler ]]; then
+			(
+				sample_status color
+				printf '%s\0' "$wifi" "$weather" "$notification_text" "$updates" > "$events/sample"
+				echo sample-ready >&3
+			) &
+			sampler=$!
 			next_sample=$((SECONDS + 10))
+			audio sink @DEFAULT_SINK@
 		elif [[ $event == *volume* ]]; then
 			audio sink @DEFAULT_SINK@
 		fi

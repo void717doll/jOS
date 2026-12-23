@@ -317,7 +317,7 @@ with open(os.environ['BAR_LOG'], 'a') as output:
 """)
     (bindir / 'xsetroot').chmod(0o755)
     counts = root / 'counts'
-    script(bindir / 'dunstctl', 'echo count >> "$COUNTS"\nprintf "[]\\n"\n')
+    script(bindir / 'dunstctl', 'echo count >> "$COUNTS"\nwhile [ ! -f "$COUNTS.ready" ]; do sleep 0.03; done\nprintf "[]\\n"\n')
     bar_log = root / 'bar.log'
     daemon = subprocess.Popen([status], env=dict(env, TEST_TIME='6000',
                               COUNTS=str(counts), EVENTS=str(events), LIGHT=str(root / 'light'),
@@ -342,6 +342,9 @@ with open(os.environ['BAR_LOG'], 'a') as output:
         (root / 'light').write_text('75')
         os.write(event_fd, b'backlight\n')
         wait_bar('\x01 75%\x01')
+        assert 'sunny' not in bar_log.read_text()
+        (root / 'counts.ready').touch()
+        wait_bar('sunny')
         paints = len(bar_log.read_text().splitlines())
         os.write(event_fd, b'backlight\n')
         time.sleep(0.3)
