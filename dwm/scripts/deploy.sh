@@ -97,7 +97,7 @@ if [ "$dependencies" = true ]; then
 			network-manager bluez lxpolkit iputils-ping \
 			pipewire pipewire-pulse pipewire-alsa wireplumber power-profiles-daemon \
 			pulseaudio-utils sound-theme-freedesktop brightnessctl copyq xss-lock flameshot ffmpeg slop xclip wmctrl curl unicode-data \
-			dolphin kde-style-breeze xdg-desktop-portal-gtk gimp mpv nextcloud-desktop gnome-keyring libpam-gnome-keyring
+			vim dolphin kde-style-breeze xdg-desktop-portal-gtk gimp mpv nextcloud-desktop gnome-keyring libpam-gnome-keyring
 		;;
 	*arch*)
 		if [ "$need_rust" = true ]; then set -- rust; fi
@@ -107,7 +107,7 @@ if [ "$dependencies" = true ]; then
 			dunst picom redshift xwallpaper xorg-xrandr xorg-xsetroot xorg-xset xorg-xinput xorg-xinit xorg-xauth xorg-xrdb xorg-server \
 			ttf-dejavu networkmanager bluez polkit lxsession iputils libpulse sound-theme-freedesktop brightnessctl copyq xss-lock flameshot \
 			pipewire pipewire-pulse pipewire-alsa wireplumber power-profiles-daemon python-gobject \
-			ffmpeg slop xclip wmctrl curl unicode-character-database dolphin breeze xdg-desktop-portal-gtk \
+			ffmpeg slop xclip wmctrl curl unicode-character-database vim dolphin breeze xdg-desktop-portal-gtk \
 			gimp mpv nextcloud-client gnome-keyring
 		;;
 	*) printf 'jOS: --deps supports debian, ubuntu, and arch\n' >&2; exit 1 ;;
@@ -125,7 +125,11 @@ elif [ -z "${DESTDIR:-}" ] && ! command -v powerprofilesctl >/dev/null 2>&1; the
 fi
 make -C "$source_dir" -f desktop.mk install PREFIX="$prefix" DESTDIR="${DESTDIR:-}"
 if [ -z "${DESTDIR:-}" ] && [ -r /usr/share/applications/mpv.desktop ]; then
-	sh "$script_dir/media-defaults.sh"
+	if command -v vim >/dev/null 2>&1; then
+		sh "$script_dir/media-defaults.sh" --with-editors
+	else
+		sh "$script_dir/media-defaults.sh"
+	fi
 fi
 if [ "$locker" = true ]; then
 	sudo install -o root -g root -m 4755 "$source_dir/../slock/slock" /usr/local/bin/dwm-slock

@@ -27,7 +27,7 @@ mv -f "$temporary" "$apps/$entry"
 
 config=${XDG_CONFIG_HOME:-"$HOME/.config"}
 mkdir -p "$config"
-python3 - "$config/mimeapps.list" "$entry" "$types" <<'PY'
+python3 - "$config/mimeapps.list" "$entry" "$types" "${1:-}" <<'PY'
 import configparser
 import os
 from pathlib import Path
@@ -52,7 +52,7 @@ if not any(Path(d, 'menus/applications.menu').is_file() for d in dirs if d):
         pass
 
 path = Path(sys.argv[1]).resolve()
-entry, types = sys.argv[2:]
+entry, types, mode = sys.argv[2:]
 config = configparser.ConfigParser(interpolation=None, delimiters=('=',), strict=False)
 config.optionxform = str
 if path.exists():
@@ -65,16 +65,35 @@ defaults = config['Default Applications']
 added = config['Added Associations']
 removed = config['Removed Associations'] if 'Removed Associations' in config else {}
 
-for mime in dict.fromkeys(types.strip(';').split(';')):
-    for section in (defaults, added):
-        alternatives = [app for app in section.get(mime, '').split(';') if app and app != entry]
-        section[mime] = ';'.join([entry, *alternatives]) + ';'
+def associate(mime, default, *options):
+    for section, apps in ((defaults, [default]), (added, [default, *options])):
+        alternatives = [app for app in section.get(mime, '').split(';') if app and app not in apps]
+        section[mime] = ';'.join(apps + alternatives) + ';'
     if mime in removed:
-        alternatives = [app for app in removed[mime].split(';') if app and app != entry]
+        alternatives = [app for app in removed[mime].split(';') if app and app not in (default, *options)]
         if alternatives:
             removed[mime] = ';'.join(alternatives) + ';'
         else:
             del removed[mime]
+
+for mime in dict.fromkeys(types.strip(';').split(';')):
+    associate(mime, entry)
+
+if mode == '--with-editors':
+    text_types = """
+        text/plain text/markdown text/css text/html text/javascript text/typescript
+        text/jsx text/tsx text/rust text/csv text/tab-separated-values text/tcl text/julia
+        application/javascript application/typescript application/json application/json5
+        application/xml application/yaml application/toml application/sql
+        application/x-shellscript application/x-php application/x-perl application/x-ruby
+        application/x-awk application/x-csh application/x-bat application/vnd.dart
+    """.split()
+    registry = Path('/usr/share/mime/types')
+    if registry.is_file():
+        text_types.extend(t for t in registry.read_text().splitlines()
+                          if t.startswith('text/x-') and t != 'text/x-devicetree-binary')
+    for mime in text_types:
+        associate(mime, 'vim.desktop', 'code.desktop', 'codium.desktop')
 
 with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent, delete=False) as output:
     temporary = Path(output.name)

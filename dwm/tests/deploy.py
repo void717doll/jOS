@@ -49,6 +49,7 @@ with tempfile.TemporaryDirectory(prefix='dwm-deploy-') as directory:
     associations.write_text('[Default Applications]\ntext/plain=editor.desktop;\n'
                             'video/mp4=old-player.desktop;\n'
                             '[Removed Associations]\nvideo/mp4=jos-mpv.desktop;other-player.desktop;\n')
+    (bindir / 'vim').touch(mode=0o755)
     cache = bindir / 'kbuildsycoca6'
     cache.write_text('#!/bin/sh\nprintf "%s\\n" "$*" > "$TRACE.kde"\n')
     cache.chmod(0o755)
@@ -77,7 +78,10 @@ with tempfile.TemporaryDirectory(prefix='dwm-deploy-') as directory:
         for mime in ('audio/mpeg', 'video/mp4', 'image/png'):
             assert mimeapps['Default Applications'][mime].split(';')[0] == 'jos-mpv.desktop'
             assert mimeapps['Added Associations'][mime] == 'jos-mpv.desktop;'
-        assert mimeapps['Default Applications']['text/plain'] == 'editor.desktop;'
+        assert mimeapps['Default Applications']['text/plain'] == 'vim.desktop;editor.desktop;'
+        for mime in ('text/plain', 'text/x-python', 'text/x-csrc', 'application/json', 'application/x-shellscript'):
+            assert mimeapps['Added Associations'][mime] == 'vim.desktop;code.desktop;codium.desktop;'
+        assert 'x-scheme-handler/https' not in mimeapps['Default Applications']
         assert mimeapps['Default Applications']['video/mp4'] == 'jos-mpv.desktop;old-player.desktop;'
         assert mimeapps['Removed Associations']['video/mp4'] == 'other-player.desktop;'
         assert (root / 'data/applications/jos-mpv.desktop').is_file()
@@ -134,7 +138,7 @@ with tempfile.TemporaryDirectory(prefix='dwm-deploy-') as directory:
     assert 'run startx from a tty' in result.stdout
     calls = trace.read_text().splitlines()
     packages = next(call.split() for call in calls if call.startswith(('apt-get install ', 'pacman -S ')))
-    assert {'pipewire', 'pipewire-pulse', 'wireplumber', 'power-profiles-daemon'} <= set(packages)
+    assert {'vim', 'pipewire', 'pipewire-pulse', 'wireplumber', 'power-profiles-daemon'} <= set(packages)
     assert 'xdg-desktop-portal-gtk' in packages
     assert ('kde-style-breeze' if packages[0] == 'apt-get' else 'breeze') in packages
     assert not {'cargo', 'rust', 'rustc'} & set(packages)
