@@ -91,6 +91,8 @@ esac
     assert 'gsettings set org.gnome.desktop.interface color-scheme prefer-dark' in lines
     assert 'kwriteconfig6 --file gtk-3.0/settings.ini --group Settings --key gtk-application-prefer-dark-theme --type bool true' in lines
     assert 'kwriteconfig6 --file dolphinrc --group UiSettings --key ColorScheme Breeze Dark' in lines
+    assert 'kwriteconfig6 --file kdeglobals --group General --key TerminalApplication st -n dwm-terminal' in lines
+    assert 'kwriteconfig6 --file kdeglobals --group General --key TerminalService st.desktop' in lines
     assert not any(line.startswith('kwriteconfig5 ') for line in lines)
     assert [line for line in lines if line.startswith('touchpad ')] == [
         'touchpad 10 libinput Tapping Enabled 0',

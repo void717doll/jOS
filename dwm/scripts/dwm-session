@@ -9,6 +9,7 @@ fi
 bindir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PATH="$bindir:$HOME/.local/bin:$HOME/Nextcloud/bin:$PATH"
 export PATH
+export TERMINAL=st
 TERMINFO_DIRS="$bindir/../share/terminfo:${TERMINFO_DIRS:-}"
 export TERMINFO_DIRS
 export XDG_CURRENT_DESKTOP=dwm
@@ -76,7 +77,7 @@ trap 'exit 0' HUP INT TERM
 # publish the new x11 display before any apps request desktop settings.
 if command -v dbus-update-activation-environment >/dev/null 2>&1; then
 	timeout 5 dbus-update-activation-environment --systemd DISPLAY XAUTHORITY \
-		DBUS_SESSION_BUS_ADDRESS PATH TERMINFO_DIRS XDG_MENU_PREFIX XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE || :
+		DBUS_SESSION_BUS_ADDRESS PATH TERMINAL TERMINFO_DIRS XDG_MENU_PREFIX XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE || :
 fi
 if command -v gsettings >/dev/null 2>&1; then
 	timeout 2 gsettings set org.gnome.desktop.interface color-scheme prefer-dark || :
@@ -84,6 +85,8 @@ fi
 for writer in kwriteconfig6 kwriteconfig5; do
 	if command -v "$writer" >/dev/null 2>&1; then
 		timeout 2 "$writer" --file gtk-3.0/settings.ini --group Settings --key gtk-application-prefer-dark-theme --type bool true || :
+		timeout 2 "$writer" --file kdeglobals --group General --key TerminalApplication 'st -n dwm-terminal' || :
+		timeout 2 "$writer" --file kdeglobals --group General --key TerminalService st.desktop || :
 		timeout 2 "$writer" --file dolphinrc --group UiSettings --key ColorScheme 'Breeze Dark' || :
 		break
 	fi
