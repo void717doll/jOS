@@ -125,7 +125,16 @@ for writer in kwriteconfig6 kwriteconfig5; do
 done
 if command -v xinput >/dev/null 2>&1; then
 	for device in $(xinput list --id-only); do
-		if xinput list-props "$device" | grep -q 'libinput Disable While Typing Enabled ('; then
+		props=$(xinput list-props "$device") || continue
+		if printf '%s\n' "$props" | grep -q 'libinput Tapping Enabled ('; then
+			xinput set-prop "$device" 'libinput Tapping Enabled' 0 ||
+				printf 'dwm: could not disable tap-to-click\n' >&2
+		fi
+		if printf '%s\n' "$props" | grep -q 'libinput Click Methods Available (.*:.*,[[:space:]]*1'; then
+			xinput set-prop "$device" 'libinput Click Method Enabled' 0 1 ||
+				printf 'dwm: could not enable two-finger right-click\n' >&2
+		fi
+		if printf '%s\n' "$props" | grep -q 'libinput Disable While Typing Enabled ('; then
 			xinput set-prop "$device" 'libinput Disable While Typing Enabled' 0 ||
 				printf 'dwm: could not enable touchpad movement while typing\n' >&2
 		fi

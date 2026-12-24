@@ -34,12 +34,13 @@ with tempfile.TemporaryDirectory(prefix='dwm-check-') as directory:
 list) printf '10\\n11\\n';;
 list-props)
     if [ "$2" = 10 ]; then
+        printf 'libinput Tapping Enabled (298): 0\\nlibinput Click Methods Available (299): 1, 1\\n'
         printf 'libinput Disable While Typing Enabled (300): 1\\n'
     else
         printf 'libinput Accel Speed (301): 0\\n'
     fi;;
 set-prop)
-    printf 'touchpad %s %s %s\\n' "$2" "$3" "$4" >> "$TRACE"
+    shift; printf 'touchpad %s\\n' "$*" >> "$TRACE"
     exit "${TOUCHPAD_RESULT:-0}";;
 esac
 ''')
@@ -88,6 +89,8 @@ esac
     assert 'kwriteconfig6 --file dolphinrc --group UiSettings --key ColorScheme Breeze Dark' in lines
     assert not any(line.startswith('kwriteconfig5 ') for line in lines)
     assert [line for line in lines if line.startswith('touchpad ')] == [
+        'touchpad 10 libinput Tapping Enabled 0',
+        'touchpad 10 libinput Click Method Enabled 0 1',
         'touchpad 10 libinput Disable While Typing Enabled 0']
     assert any(line.startswith('dbus-update-activation-environment ') and 'XDG_MENU_PREFIX' in line for line in lines)
     assert 'background' in lines and 'xset s reset' in lines
