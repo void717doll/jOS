@@ -33,6 +33,9 @@ declare(x, 'XStoreName', I, D, W, C.c_char_p)
 declare(x, 'XSetWMProtocols', I, D, W, P(W), I)
 declare(x, 'XSelectInput', I, D, W, L)
 declare(x, 'XMapWindow', I, D, W)
+declare(x, 'XChangeWindowAttributes', I, D, W, W, D)
+declare(x, 'XSetTransientForHint', I, D, W, W)
+declare(x, 'XChangeProperty', I, D, W, W, W, I, I, D, I)
 declare(x, 'XDestroyWindow', I, D, W)
 declare(x, 'XKillClient', I, D, W)
 declare(x, 'XSendEvent', I, D, W, I, L, D)
@@ -217,6 +220,41 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
             wait_for(lambda: prop(root, '_NET_ACTIVE_WINDOW') == [second], 'startup focus stalled')
             wait_for(lambda: prop(second, '_NET_FRAME_EXTENTS') == [1, 1, 33, 1],
                      'ordinary window has no berry frame')
+            class Attributes(C.Structure):
+                _fields_ = [('background', W), ('pixel', W), ('border', W), ('borderpixel', W),
+                            ('bitgravity', I), ('gravity', I), ('backing', I), ('planes', W),
+                            ('backpixel', W), ('save', I), ('events', L), ('propagate', L),
+                            ('override_redirect', I), ('colormap', W), ('cursor', W)]
+
+            def popup(kind):
+                win = x.XCreateSimpleWindow(display, root, 10, 10, 120, 60, 0, 0, 0)
+                attrs = Attributes(override_redirect=1)
+                x.XChangeWindowAttributes(display, win, 1 << 9, C.byref(attrs))
+                x.XSetTransientForHint(display, win, second)
+                atom = W(x.XInternAtom(display, b'_NET_WM_WINDOW_TYPE_' + kind, 0))
+                x.XChangeProperty(display, win, x.XInternAtom(display, b'_NET_WM_WINDOW_TYPE', 0),
+                                  4, 32, 0, C.byref(atom), 1)
+                x.XSelectInput(display, win, 1 << 17)
+                x.XMapWindow(display, win)
+                x.XSync(display, False)
+                return win
+
+            def dismissed(win):
+                return x.XCheckTypedWindowEvent(display, win, 18, C.create_string_buffer(192))
+
+            prompt = popup(b'UTILITY')
+            alert = popup(b'NOTIFICATION')
+            assert not dismissed(prompt)
+            chord(0xffeb, ord('2'))
+            wait_for(lambda: dismissed(prompt), 'popup followed its hidden parent to another workspace')
+            late = popup(b'UTILITY')
+            wait_for(lambda: dismissed(late), 'popup opened on a hidden workspace')
+            assert not dismissed(alert), 'desktop notification was dismissed'
+            for win in (prompt, late, alert):
+                x.XDestroyWindow(display, win)
+            chord(0xffeb, ord('1'))
+            wait_for(lambda: focused_window() == second, 'workspace focus was not restored')
+
             # the first drag must focus the client and reach the app in one gesture.
             event = C.create_string_buffer(192)
             for target in (first, first, second):

@@ -75,7 +75,7 @@ enum { SchemeNorm, SchemeSel, SchemeWarn, SchemeCritical, SchemeGood, SchemeMute
 enum { NetSupported, NetWMName, NetWMState, NetWMCheck,
 	NetSystemTray, NetSystemTrayOP, NetSystemTrayOrientation,
 	NetWMFullscreen, NetActiveWindow, NetWMWindowType,
-	NetWMWindowTypeDialog, NetWMWindowTypeNotification, NetClientList, NetWMFrameExtents, NetLast }; /* EWMH atoms */
+	NetWMWindowTypeDialog, NetWMWindowTypeUtility, NetWMWindowTypeNotification, NetClientList, NetWMFrameExtents, NetLast }; /* EWMH atoms */
 enum { Manager, Xembed, XembedInfo, XLast };
 enum { WMProtocols, WMDelete, WMState, WMTakeFocus, WMLast }; /* default atoms */
 enum { ClkTagBar, ClkLtSymbol, ClkStatusText, ClkBattery, ClkWifi, ClkBluetooth, ClkWeather, ClkClock, ClkNotifications, ClkUpdates, ClkKeepAwake, ClkWinTitle,
@@ -327,6 +327,10 @@ static Window *tablist, tabwin;
 static int tabcount, tabindex, tabmode;
 static int hotcorneractive;
 static Window notificationwin;
+static struct Popup {
+	Window win, parent;
+	struct Popup *next;
+} *popups;
 static const char broken[] = "broken";
 static char stext[256];
 static int wifistart = -1, wifiend = -1;
@@ -1526,11 +1530,37 @@ mapnotify(XEvent *e)
 	XMapEvent *ev = &e->xmap;
 	Client popup = {.win = ev->window};
 
-	if (ev->event == root && ev->override_redirect && netatom[NetWMWindowTypeNotification] &&
-	    getatomprop(&popup, netatom[NetWMWindowType]) == netatom[NetWMWindowTypeNotification]) {
+	Window parent;
+	Client *owner;
+	Atom type;
+
+	if (ev->event != root || !ev->override_redirect)
+		return;
+	type = getatomprop(&popup, netatom[NetWMWindowType]);
+	if (type == netatom[NetWMWindowTypeNotification]) {
 		notificationwin = ev->window;
 		XRaiseWindow(dpy, notificationwin);
+	} else if (type == netatom[NetWMWindowTypeUtility] &&
+	           XGetTransientForHint(dpy, ev->window, &parent) && (owner = wintoclient(parent))) {
+		/* firefox popups bypass normal workspace management. */
+		if (!ISVISIBLE(owner)) {
+			XUnmapWindow(dpy, ev->window);
+			return;
+		}
+		struct Popup *p = ecalloc(1, sizeof *p);
+		p->win = ev->window;
+		p->parent = parent;
+		p->next = popups;
+		popups = p;
 	}
+}
+
+static void
+dismisspopups(Window parent)
+{
+	for (struct Popup *p = popups; p; p = p->next)
+		if (p->parent == parent)
+			XUnmapWindow(dpy, p->win);
 }
 
 void
@@ -2303,6 +2333,7 @@ setup(void)
 	netatom[NetWMFullscreen] = XInternAtom(dpy, "_NET_WM_STATE_FULLSCREEN", False);
 	netatom[NetWMWindowType] = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE", False);
 	netatom[NetWMWindowTypeDialog] = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_DIALOG", False);
+	netatom[NetWMWindowTypeUtility] = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_UTILITY", False);
 	netatom[NetWMWindowTypeNotification] = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_NOTIFICATION", False);
 	netatom[NetClientList] = XInternAtom(dpy, "_NET_CLIENT_LIST", False);
 	netatom[NetWMFrameExtents] = XInternAtom(dpy, "_NET_FRAME_EXTENTS", False);
@@ -2383,6 +2414,7 @@ showhide(Client *c)
 			resizefloatingclient(c, c->x, c->y, c->w, c->h);
 		showhide(c->snext);
 	} else {
+		dismisspopups(c->win);
 		/* hide clients bottom up */
 		showhide(c->snext);
 		XMoveWindow(dpy, c->win, WIDTH(c) * -2, c->y);
@@ -2614,6 +2646,7 @@ unmanage(Client *c, int destroyed)
 
 	endalttab(0);
 
+	dismisspopups(c->win);
 	destroyhandles(c);
 	if (c->titlebar)
 		XDestroyWindow(dpy, c->titlebar);
@@ -2645,6 +2678,15 @@ unmapnotify(XEvent *e)
 {
 	Client *c;
 	XUnmapEvent *ev = &e->xunmap;
+
+	for (struct Popup **link = &popups; *link; link = &(*link)->next) {
+		struct Popup *p = *link;
+		if (p->win == ev->window) {
+			*link = p->next;
+			free(p);
+			return;
+		}
+	}
 
 	if (ev->window == notificationwin) {
 		notificationwin = None;
