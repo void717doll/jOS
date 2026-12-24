@@ -201,8 +201,15 @@ int __wrap_XCopyArea(Display *display, Drawable source, Drawable target, GC gc,
 }
 int __wrap_XFlush(Display *display) { flushed++; return 1; }
 
+static const char *appclass;
+
 Status __wrap_XGetClassHint(Display *display, Window window, XClassHint *hint)
 {
+	if (appclass) {
+		hint->res_name = strdup("launcher");
+		hint->res_class = strdup(appclass);
+		return 1;
+	}
 	if (window == 904) {
 		hint->res_name = strdup("ark");
 		hint->res_class = strdup("ark");
@@ -272,6 +279,18 @@ main(void)
 	{
 		Monitor m = {.tagset = {1, 1}};
 		mons = selmon = &m;
+		const char *launchers[] = {"steam", "Steam", "PrismLauncher", "prismlauncher",
+			"org.prismlauncher.PrismLauncher"};
+		Client app = {.mon = selmon};
+		for (size_t i = 0; i < LENGTH(launchers); i++) {
+			appclass = launchers[i];
+			applyrules(&app);
+			assert(app.isfloating);
+		}
+		appclass = "steam_app_123";
+		applyrules(&app);
+		assert(!app.isfloating);
+		appclass = NULL;
 		Client ark = {.win = 904, .mon = selmon};
 		applyrules(&ark);
 		assert(ark.isfloating);

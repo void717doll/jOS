@@ -417,7 +417,10 @@ applyrules(Client *c)
 				c->mon = m;
 		}
 	}
-	c->isfloating |= c->isark;
+	/* steam games use separate steam_app_* classes. */
+	c->isfloating |= c->isark || !strcmp(class, "steam") || !strcmp(class, "Steam")
+		|| !strcmp(class, "PrismLauncher") || !strcmp(class, "prismlauncher")
+		|| !strcmp(class, "org.prismlauncher.PrismLauncher");
 	if (ch.res_class)
 		XFree(ch.res_class);
 	if (ch.res_name)
