@@ -306,11 +306,11 @@ main(void)
 		assert(loweredsiblings[0] == first.win);
 		for (size_t i = 1; i < loweredcount; i++) assert(loweredsiblings[i] == m.barwin);
 	}
-	grabbuttons(&client);
+	grabbuttons(&client, 0);
 	assert(focusgrabs == 1 && buttongrabs > 0);
 	buttongrabs = 0;
-	grabbuttons(&client);
-	assert(focusgrabs == 2 && buttongrabs > 0);
+	grabbuttons(&client, 1);
+	assert(focusgrabs == 1 && buttongrabs > 0);
 
 	for (int code = 133; code <= 134; code++) {
 		XEvent event = {.xkey = {.keycode = code}};

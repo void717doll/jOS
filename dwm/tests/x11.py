@@ -41,6 +41,8 @@ declare(x, 'XGetInputFocus', I, D, P(W), P(I))
 declare(x, 'XQueryTree', I, D, W, P(W), P(W), P(P(W)), P(U))
 declare(x, 'XFree', I, D)
 declare(x, 'XFlush', I, D)
+declare(x, 'XGrabServer', I, D)
+declare(x, 'XUngrabServer', I, D)
 declare(x, 'XSync', I, D, I)
 declare(x, 'XKeysymToKeycode', C.c_ubyte, D, W)
 declare(x, 'XCheckTypedWindowEvent', I, D, W, I, D)
@@ -65,6 +67,7 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
     temporary = Path(directory)
     binpath = temporary / 'bin'
     binpath.mkdir()
+    (binpath / 'dwm-action').symlink_to(project / 'scripts/dwm-action')
     launches = temporary / 'launches'
     launcher = binpath / 'dmenu_run'
     launcher.write_text('#!/bin/sh\nprintf "launch\\n" >> "$LAUNCH_LOG"\nchoice=$(printf "st\\nfirefox\\n" | dmenu "$@")\n[ -z "$choice" ] || printf "%s\\n" "$choice" >> "$CHOICE_LOG"\n')
@@ -107,23 +110,24 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                     x.XFree(data)
 
             def menu_visible():
-                parent, returned_root, children, count = W(), W(), P(W)(), U()
-                x.XQueryTree(display, root, C.byref(returned_root), C.byref(parent), C.byref(children), C.byref(count))
-                try:
-                    return any(b'dmenu' in prop(children[i], 'WM_CLASS') for i in range(count.value))
-                finally:
-                    if children:
-                        x.XFree(children)
+                return menu_window() is not None
 
             def menu_window():
+                return find_window(b'dmenu')
+
+            def find_window(name):
                 parent, returned_root, children, count = W(), W(), P(W)(), U()
+                # prevent windows from closing between the tree and class queries.
+                x.XGrabServer(display)
                 x.XQueryTree(display, root, C.byref(returned_root), C.byref(parent), C.byref(children), C.byref(count))
                 try:
                     for index in range(count.value):
-                        if b'dmenu' in prop(children[index], 'WM_CLASS'):
+                        if name in prop(children[index], 'WM_CLASS'):
                             return children[index]
                     return None
                 finally:
+                    x.XUngrabServer(display)
+                    x.XFlush(display)
                     if children:
                         x.XFree(children)
 
@@ -162,10 +166,8 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 return focused.value
 
             def tab_group():
-                for window in prop(root, '_NET_CLIENT_LIST'):
-                    if b'dwm-tabs' in prop(window, 'WM_CLASS'):
-                        return window
-                return None
+                group = find_window(b'dwm-tabs')
+                return group if group in prop(root, '_NET_CLIENT_LIST') else None
 
             def key(symbol, down):
                 code = x.XKeysymToKeycode(display, symbol)
@@ -215,6 +217,22 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
             wait_for(lambda: prop(root, '_NET_ACTIVE_WINDOW') == [second], 'startup focus stalled')
             wait_for(lambda: prop(second, '_NET_FRAME_EXTENTS') == [1, 1, 33, 1],
                      'ordinary window has no berry frame')
+            # the first drag must focus the client and reach the app in one gesture.
+            event = C.create_string_buffer(192)
+            for target in (first, first, second):
+                x.XSelectInput(display, target, 1 | (1 << 2) | (1 << 3) | (1 << 8))
+                left, top, width, height, _ = geometry(target)
+                previous = focused_window()
+                test.XTestFakeMotionEvent(display, 0, left + 40, top + 40, 0)
+                x.XSync(display, False)
+                time.sleep(0.05)
+                assert focused_window() == previous, 'hover stole focus'
+                drag(left + 40, top + 40, 20, 10)
+                for kind in (4, 6, 5):
+                    wait_for(lambda: x.XCheckTypedWindowEvent(display, target, kind, event),
+                             f'app missed drag event {kind}')
+                wait_for(lambda: focused_window() == target, 'click did not focus app')
+                x.XSelectInput(display, target, 1)
             chord(0xffeb, 0xffe3, ord(' '))
             wait_for(lambda: geometry(second)[4] == 1, 'floating border does not match tiled windows')
             for side in ('left', 'right', 'top', 'bottom'):
@@ -244,18 +262,18 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
             wait_for(lambda: x.XCheckTypedWindowEvent(display, second, 2, event), 'ordinary typing was swallowed')
             chord(0xffeb, ord('a'))
             assert not launches.exists(), 'a meta chord opened the launcher'
+            chord(0xffeb, ord(' '))
+            wait_for(menu_visible, 'super+space did not open dmenu')
             chord(0xffeb)
-            wait_for(menu_visible, 'bare meta did not open dmenu')
-            chord(0xffeb)
-            wait_for(lambda: not menu_visible(), 'second meta tap did not close dmenu')
+            wait_for(lambda: not menu_visible(), 'meta tap did not close dmenu')
             time.sleep(0.2)
             assert launches.read_text().splitlines() == ['launch'], 'closing dmenu launched another copy'
-            chord(0xffeb)
-            wait_for(menu_visible, 'meta did not reopen dmenu')
+            chord(0xffeb, ord(' '))
+            wait_for(menu_visible, 'super+space did not reopen dmenu')
             chord(0xff1b)
             wait_for(lambda: not menu_visible(), 'escape did not close dmenu')
-            chord(0xffeb)
-            wait_for(menu_visible, 'meta did not reopen dmenu for mouse input')
+            chord(0xffeb, ord(' '))
+            wait_for(menu_visible, 'super+space did not reopen dmenu for mouse input')
             menu = menu_window()
             left, top, width, height, _ = geometry(menu)
             assert height >= 50, 'dmenu did not show its vertical results'
@@ -266,8 +284,8 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
             wait_for(lambda: not menu_visible(), 'pressing enter after hovering did not choose a dmenu result')
             wait_for(lambda: Path(env['CHOICE_LOG']).exists(), 'hover selection did not return a dmenu item')
             assert Path(env['CHOICE_LOG']).read_text().splitlines() == ['firefox'], 'hover selected the wrong dmenu item'
-            chord(0xffeb)
-            wait_for(menu_visible, 'meta did not reopen dmenu for click input')
+            chord(0xffeb, ord(' '))
+            wait_for(menu_visible, 'super+space did not reopen dmenu for click input')
             menu = menu_window()
             left, top, width, height, _ = geometry(menu)
             test.XTestFakeMotionEvent(display, 0, left + width // 2, top + height // 3 + 2, 0)
@@ -308,12 +326,14 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                      'windows were not attached to the tab group')
             wait_for(lambda: tabs_fit(group, second, third), 'initial tabs do not fill the group')
             assert prop(group, '_NET_FRAME_EXTENTS') == [1, 1, 1, 1], 'tabbed has a duplicate title strip'
+            # leave room to move the group away from screen edges.
+            test.XTestFakeMotionEvent(display, 0, 100, 140, 0)
             chord(0xffeb, 0xffe1, ord('f'))
             left, top, width, height, _ = geometry(group)
             superdrag(left + width // 2, top + 10, 20, 15)
             wait_for(lambda: geometry(group)[:2] == (left + 20, top + 15),
                      'super-drag did not move the floating tab group')
-            chord(0xffeb, 0xffe3, 0xffe1, ord('t'))
+            chord(0xffeb, 0xffe1, ord('t'))
             wait_for(lambda: focused_window() in (second, third), 'no tab has keyboard focus')
             selected_tab = focused_window()
             other_tab = third if selected_tab == second else second
