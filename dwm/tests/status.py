@@ -108,6 +108,12 @@ esac
         assert f'\x01{icon} {color}{value}%\x01' in Path(str(trace) + '.bar').read_text()
     (battery / 'capacity').write_text('73\n')
     (battery / 'status').write_text('Charging\n')
+    for value in (100, 101, 105):
+        (battery / 'capacity').write_text(str(value))
+        assert run('--once', TEST_TIME='2000').startswith(' 100%   ')
+        run('--refresh', TEST_TIME='2000')
+        assert '\x01 \x04100%\x01' in Path(str(trace) + '.bar').read_text()
+    (battery / 'capacity').write_text('73')
     for frame, icon in enumerate(('', '', '', '', '', '')):
         timestamp = str(2000 + frame * 2)
         assert run('--once', MUTE='yes', TEST_TIME=timestamp).startswith(f'{icon} 73%    muted   ')
@@ -222,7 +228,8 @@ echo 42
     assert 'battery.full' in trace.read_text()
     assert charge(70) == 3
     assert charge(20) == 4
-    assert charge(100, 'Not charging') == 5
+    assert charge(105, 'Charging') == 5
+    assert 'battery fully charged 100%' in trace.read_text()
     assert charge(100, 'Not charging') == 5
     (battery / 'present').write_text('0\n')
     run('--check-battery')

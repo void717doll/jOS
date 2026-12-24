@@ -44,6 +44,15 @@ brightness() {
 	light_text=${light_text:-n/a}
 }
 
+read_capacity() {
+	capacity=$(<"$1/capacity") 2>/dev/null || return 1
+	case "$capacity" in ''|*[!0-9]*) return 1 ;; esac
+	capacity=$((10#$capacity))
+	if (( capacity > 100 )); then
+		capacity=100
+	fi
+}
+
 battery() {
 	local icon_color=
 	battery_text=
@@ -51,8 +60,7 @@ battery() {
 	for device in /sys/class/power_supply/*; do
 		[ -r "$device/type" ] && [ "$(<"$device/type")" = Battery ] || continue
 		[ ! -r "$device/present" ] || [ "$(<"$device/present")" = 1 ] || continue
-		capacity=$(<"$device/capacity") 2>/dev/null || continue
-		case "$capacity" in ''|*[!0-9]*) continue ;; esac
+		read_capacity "$device" || continue
 		battery_color=$(level_color "$capacity")
 		icon=''
 		if [ "$capacity" -ge 90 ]; then icon=''
@@ -60,7 +68,7 @@ battery() {
 		elif [ "$capacity" -ge 35 ]; then icon=''
 		elif [ "$capacity" -ge 10 ]; then icon=''
 		fi
-		if [ "$(<"$device/status")" = Charging ]; then
+		if [ "$capacity" -lt 100 ] && [ "$(<"$device/status")" = Charging ]; then
 			charging=1
 			case "$(( $(date +%s) / 2 % 5 ))" in
 			0) icon='' ;;
@@ -220,8 +228,7 @@ check_battery() (
 	for device in /sys/class/power_supply/*; do
 		[ -r "$device/type" ] && [ "$(<"$device/type")" = Battery ] || continue
 		[ ! -r "$device/present" ] || [ "$(<"$device/present")" = 1 ] || continue
-		capacity=$(<"$device/capacity") 2>/dev/null || continue
-		case "$capacity" in ''|*[!0-9]*) continue ;; esac
+		read_capacity "$device" || continue
 		state=$(<"$device/status") || continue
 		name=${device##*/}
 		state_file=$state_dir/$name

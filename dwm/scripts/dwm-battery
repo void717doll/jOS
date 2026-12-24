@@ -25,8 +25,8 @@ def batteries():
             status = (device / 'status').read_text().strip().lower()
         except (OSError, ValueError):
             continue
-        if 0 <= percent <= 100:
-            yield device.name, percent, status
+        if percent >= 0:
+            yield device.name, min(percent, 100), status
 
 
 def records():
