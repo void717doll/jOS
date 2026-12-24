@@ -53,9 +53,10 @@ esac
         target = bindir / name
         target.write_text(target.read_text().replace('/usr/local/bin/dwm-slock', str(locker)))
     for name in ('xrdb', 'xset', 'xsetroot', 'copyq', 'nextcloud', 'slock', 'i3lock', 'dwm-slock', 'xss-lock',
-                 'lxpolkit', 'nm-applet', 'redshift', 'dbus-update-activation-environment',
+                 'lxpolkit', 'nm-applet', 'redshift', 'dbus-update-activation-environment', 'systemctl',
                  'gsettings', 'kwriteconfig6', 'kwriteconfig5'):
         script(bindir / name, 'printf "%s\\n" "${0##*/} $*" >> "$TRACE"\n')
+    script(bindir / 'busctl', 'echo portal-read >> "$TRACE"\nexit "${PORTAL_RESULT:-0}"\n')
     locker.chmod(0o4755)
     script(bindir / 'dunstify', 'printf "notification %s\\n" "$*" >> "$TRACE"\n')
     script(bindir / 'picom', 'printf "picom %s\\n" "$*" >> "$TRACE"\nexec sleep 10\n')
@@ -82,8 +83,11 @@ esac
     script(bindir / 'dwm-mount', 'printf "mount helper started\\n" >> "$TRACE"\n')
     subprocess.run([bindir / 'dwm-session'], env=env, check=True, timeout=5)
     lines = trace.read_text().splitlines()
-    assert lines[0] == 'wm started'
-    assert lines[2] == 'cache plasma-', lines
+    portal = lines.index('systemctl --user start xdg-desktop-portal-gtk.service')
+    assert lines[0].startswith('dbus-update-activation-environment --systemd DISPLAY XAUTHORITY')
+    assert lines.index('gsettings set org.gnome.desktop.interface color-scheme prefer-dark') < portal
+    assert portal < lines.index('portal-read') < lines.index('wm started') < lines.index('cache plasma-')
+    assert 'systemctl --user try-restart xdg-desktop-portal.service' not in lines
     assert 'gsettings set org.gnome.desktop.interface color-scheme prefer-dark' in lines
     assert 'kwriteconfig6 --file gtk-3.0/settings.ini --group Settings --key gtk-application-prefer-dark-theme --type bool true' in lines
     assert 'kwriteconfig6 --file dolphinrc --group UiSettings --key ColorScheme Breeze Dark' in lines
@@ -106,7 +110,6 @@ esac
     assert lines.index('keyring --start --components=secrets') < lines.index('nextcloud --background')
     assert 'password keyring unavailable' not in (root / 'state/dwm/session.log').read_text()
     assert not any(line.startswith('nm-applet') for line in lines)
-    assert lines[1].startswith('dbus-update-activation-environment --systemd DISPLAY XAUTHORITY')
     assert lines.index(f'dunst -conf {bindir}/../share/dwm/dunstrc') < lines.index('lxpolkit ')
     assert 'dunst ready:' in (root / 'state/dwm/session.log').read_text()
     assert 'dwm ready:' in (root / 'state/dwm/session.log').read_text()
@@ -126,9 +129,10 @@ esac
     Path(str(trace) + '.keyring').unlink()
     trace.write_text('')
     subprocess.run([bindir / 'dwm-session'],
-                   env=dict(env, KEYRING_FAIL='yes', XDG_MENU_PREFIX='custom-', CACHE_RESULT='1', TOUCHPAD_RESULT='1'),
+                   env=dict(env, KEYRING_FAIL='yes', XDG_MENU_PREFIX='custom-', CACHE_RESULT='1', TOUCHPAD_RESULT='1', PORTAL_RESULT='1'),
                    check=True, timeout=5)
     assert 'cache custom-' in trace.read_text()
+    assert trace.read_text().index('systemctl --user try-restart xdg-desktop-portal.service') < trace.read_text().index('wm started')
     assert 'could not refresh kde application cache' in (root / 'state/dwm/session.log').read_text()
     assert 'could not enable touchpad movement while typing' in (root / 'state/dwm/session.log').read_text()
     assert 'password keyring unavailable' in (root / 'state/dwm/session.log').read_text()
@@ -183,7 +187,7 @@ esac
     script(bindir / 'dwm', 'exit 7\n')
     result = subprocess.run([bindir / 'dwm-session'], env=env, timeout=5)
     assert result.returncode == 7
-    assert not trace.read_text(), 'helpers started after the window manager failed'
+    assert trace.read_text().splitlines()[-1] == 'portal-read', 'helpers started after the window manager failed'
     assert (root / 'state/dwm/session.previous.log').is_file()
 
     script(bindir / 'dmenu', 'printf "%s\\n" "$*" > "$TRACE.menu-args"\n'

@@ -73,6 +73,32 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 0' HUP INT TERM
 
+# publish the new x11 display before any apps request desktop settings.
+if command -v dbus-update-activation-environment >/dev/null 2>&1; then
+	timeout 5 dbus-update-activation-environment --systemd DISPLAY XAUTHORITY \
+		DBUS_SESSION_BUS_ADDRESS PATH TERMINFO_DIRS XDG_MENU_PREFIX XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE || :
+fi
+if command -v gsettings >/dev/null 2>&1; then
+	timeout 2 gsettings set org.gnome.desktop.interface color-scheme prefer-dark || :
+fi
+for writer in kwriteconfig6 kwriteconfig5; do
+	if command -v "$writer" >/dev/null 2>&1; then
+		timeout 2 "$writer" --file gtk-3.0/settings.ini --group Settings --key gtk-application-prefer-dark-theme --type bool true || :
+		timeout 2 "$writer" --file dolphinrc --group UiSettings --key ColorScheme 'Breeze Dark' || :
+		break
+	fi
+done
+if command -v systemctl >/dev/null 2>&1; then
+	# the gtk portal can lose its display when the previous x server exits.
+	if timeout 4 systemctl --user start xdg-desktop-portal-gtk.service; then
+		if command -v busctl >/dev/null 2>&1 && ! busctl --user --timeout=2 call \
+			org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop \
+			org.freedesktop.portal.Settings Read ss org.freedesktop.appearance color-scheme >/dev/null; then
+			timeout 4 systemctl --user try-restart xdg-desktop-portal.service || :
+		fi
+	fi
+fi
+
 "$bindir/dwm-themes" --load || printf 'dwm: could not load the saved theme\n' >&2
 "$bindir/dwm" &
 wm=$!
@@ -103,23 +129,9 @@ if [ "$ready" != true ]; then
 	exit 1
 fi
 printf 'dwm ready: pid %s\n' "$wm"
-if command -v dbus-update-activation-environment >/dev/null 2>&1; then
-	timeout 5 dbus-update-activation-environment --systemd DISPLAY XAUTHORITY \
-		DBUS_SESSION_BUS_ADDRESS PATH TERMINFO_DIRS XDG_MENU_PREFIX XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE || :
-fi
 for builder in kbuildsycoca6 kbuildsycoca5; do
 	if command -v "$builder" >/dev/null 2>&1; then
 		timeout 10 "$builder" || printf 'dwm: could not refresh kde application cache\n' >&2
-		break
-	fi
-done
-if command -v gsettings >/dev/null 2>&1; then
-	timeout 2 gsettings set org.gnome.desktop.interface color-scheme prefer-dark || :
-fi
-for writer in kwriteconfig6 kwriteconfig5; do
-	if command -v "$writer" >/dev/null 2>&1; then
-		timeout 2 "$writer" --file gtk-3.0/settings.ini --group Settings --key gtk-application-prefer-dark-theme --type bool true || :
-		timeout 2 "$writer" --file dolphinrc --group UiSettings --key ColorScheme 'Breeze Dark' || :
 		break
 	fi
 done
