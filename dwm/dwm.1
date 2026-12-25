@@ -4,7 +4,13 @@ dwm \- dynamic window manager
 .SH SYNOPSIS
 .B dwm
 .RB [ \-v ]
+.br
+.B dwm \-close
+.I window ...
 .SH DESCRIPTION
+with \-close, send a normal close request to each window id that supports
+WM_DELETE_WINDOW and exit.
+.P
 dwm is a dynamic window manager for X. It manages windows in tiled, monocle
 and floating layouts. Either layout can be applied dynamically, optimising the
 environment for the application in use and the task performed.

@@ -83,7 +83,8 @@ automatic mounting are outside this port.
 | `super+arrow` | snap to an edge |
 | `super+shift+p` / `super+ctrl+b` | toggle window titles / status bar |
 | `alt+tab` / `alt+shift+tab` | switch windows forward / backward |
-| `super+w` | open the window list |
+| `super+w` or top-left corner | search windows grouped by workspace, app and title. select a group to see individual windows |
+| `ctrl+q`, middle-click or `×` in the window list | close one window or confirm closing a group |
 | `super+1`–`9` | switch workspace |
 | `super+shift+1`–`9` | move the focused window to a workspace |
 | `super+shift+=` / `super+shift+-` | group windows in tabbed / detach a tab |

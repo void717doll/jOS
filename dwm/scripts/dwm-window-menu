@@ -7,35 +7,68 @@ reset_hotcorner() {
 trap reset_hotcorner EXIT
 
 monitor=${1:-0}
-windows=$(wmctrl -l -x | awk '
-NF >= 4 {
-	id = $1
-	desktop = $2
-	class = $4
+windows=$(wmctrl -l -x -G | awk '
+NF >= 8 && $1 ~ /^0x[[:xdigit:]]+$/ {
 	title = $0
-	sub(/^[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]*/, "", title)
-	if (desktop == -1)
-		workspace = "all workspaces"
-	else
-		workspace = sprintf("workspace %d", desktop + 1)
+	for (i = 1; i <= 8; i++)
+		sub(/^[[:space:]]*[^[:space:]]+[[:space:]]*/, "", title)
+	gsub(/\t/, " ", title)
 	if (title == "")
-		title = class
-	labels[NR] = workspace ": " title
-	ids[NR] = id
-	counts[labels[NR]]++
+		title = $7
+	workspace = $2 == -1 ? "all workspaces" : sprintf("workspace %d", $2 + 1)
+	label = workspace ": " title
+	key = $7 SUBSEP label
+	if (!counts[key]++)
+		apps[label]++
+	keys[++n] = key
+	labels[n] = label
+	classes[n] = $7
+	ids[n] = $1
+	detail[n] = $5 "x" $6
+	if ($3 >= 0)
+		detail[n] = detail[n] " at " $3 ", " $4
 }
 END {
-	for (i = 1; i <= NR; i++) {
+	for (i = 1; i <= n; i++) {
+		key = keys[i]
 		label = labels[i]
-		if (counts[label] > 1)
-			label = label " (" ++seen[label] ")"
-		printf "%s\t%s\n", ids[i], label
+		if (apps[label] > 1)
+			label = label " [" classes[i] "]"
+		if (counts[key] > 1)
+			label = "(" counts[key] ") " label
+		printf "%s\t%s\t%d. %s\n", ids[i], label, ++seen[key], detail[i]
 	}
 }')
 
 [ -n "$windows" ] || exit 0
-selection=$(printf '%s\n' "$windows" | cut -f2- | dmenu -m "$monitor" -i -l 12 -p window) || exit 0
-id=$(printf '%s\n' "$windows" | awk -F '\t' -v selection="$selection" '$2 == selection { print $1; exit }')
+pick() {
+	status=0
+	selection=$(printf '%s\n' "$1" | awk -F '\t' -v field="$2" '!seen[$field]++ { print $field }' |
+		dmenu -m "$monitor" -i -l 12 -p "$3" -close) || status=$?
+	case $status in
+	0|2) ;;
+	*) exit 0 ;;
+	esac
+	matches=$(printf '%s\n' "$1" | choice="$selection" awk -F '\t' -v field="$2" '$field == ENVIRON["choice"]')
+	[ -n "$matches" ] || exit 1
+}
 
-[ -n "$id" ] || exit 1
-wmctrl -i -a "$id"
+pick "$windows" 2 window
+case $matches in
+*'
+'*)
+	if [ "$status" = 2 ]; then
+		confirm=$(printf 'cancel\nclose all %s\n' "$selection" | dmenu -m "$monitor" -i -l 2 -p 'confirm') || exit 0
+		[ "$confirm" = "close all $selection" ] || exit 0
+	else
+		pick "$matches" 3 'pick window'
+	fi
+	;;
+esac
+
+ids=$(printf '%s\n' "$matches" | cut -f1)
+if [ "$status" = 2 ]; then
+	printf '%s\n' "$ids" | xargs dwm -close
+else
+	wmctrl -i -a "$ids"
+fi

@@ -4,6 +4,7 @@ dmenu \- dynamic menu
 .SH SYNOPSIS
 .B dmenu
 .RB [ \-bfiv ]
+.RB [ \-close ]
 .RB [ \-l
 .IR lines ]
 .RB [ \-m
@@ -46,6 +47,10 @@ the menu is centered on the selected monitor, up to 600 pixels wide, with
 up to ten vertical result rows by default. it shrinks to fit smaller screens.
 the top right counter shows matching and total items.
 .SH OPTIONS
+.TP
+.B \-close
+show close buttons in vertical lists. clicking a close button, middle-clicking
+a row or pressing ctrl+q prints the selected item and exits with status 2.
 .TP
 .B \-b
 disable centering and show dmenu at the bottom, using the full screen width.

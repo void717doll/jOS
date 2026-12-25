@@ -40,6 +40,7 @@ static size_t totalitems;
 static char text[BUFSIZ] = "";
 static char *embed;
 static int bh, mw, mh;
+static int closebuttons;
 static int outsideclick = 1, menu_x, menu_y;
 static int inputw = 0, promptw;
 static int lrpad; /* sum of left and right padding */
@@ -205,8 +206,12 @@ drawmenu(void)
 
 	if (lines > 0) {
 		/* draw vertical list */
-		for (item = curr; item != next; item = item->right)
-			drawitem(item, x, y += bh, mw - x);
+		int buttonw = closebuttons ? bh : 0;
+		for (item = curr; item != next; item = item->right) {
+			drawitem(item, x, y += bh, MAX(0, mw - x - buttonw));
+			if (buttonw)
+				drw_text(drw, mw - buttonw, y, buttonw, bh, (bh - drw_fontset_getwidth(drw, "×")) / 2, "×", 0);
+		}
 	} else if (matches && curr) {
 		/* draw horizontal list */
 		x += inputw;
@@ -414,6 +419,12 @@ keypress(XKeyEvent *ev)
 		case XK_n: ksym = XK_Down;      break;
 		case XK_p: ksym = XK_Up;        break;
 
+		case XK_q:
+			if (!closebuttons || !sel)
+				return;
+			puts(sel->text);
+			cleanup();
+			exit(2);
 		case XK_k: /* delete right */
 			text[cursor] = '\0';
 			match();
@@ -552,7 +563,7 @@ insert:
 	case XK_Return:
 	case XK_KP_Enter:
 		puts((sel && !(ev->state & ShiftMask)) ? sel->text : text);
-		if (!(ev->state & ControlMask)) {
+		if (closebuttons || !(ev->state & ControlMask)) {
 			cleanup();
 			exit(0);
 		}
@@ -669,13 +680,15 @@ buttonpress(XButtonEvent *ev)
 			return;
 		}
 	}
-	if (ev->button != Button1 || !(item = itemat(ev->x, ev->y)))
+	if (ev->button != Button1 && !(closebuttons && ev->button == Button2))
+		return;
+	if (!(item = itemat(ev->x, ev->y)))
 		return;
 
 	sel = item;
 	puts(sel->text);
 	cleanup();
-	exit(0);
+	exit(closebuttons && (ev->button == Button2 || (lines && ev->x >= mw - bh)) ? 2 : 0);
 }
 
 static void
@@ -921,7 +934,7 @@ setup(void)
 static void
 usage(void)
 {
-	die("usage: dmenu [-bfiv] [-l lines] [-p prompt] [-fn font] [-m monitor]\n"
+	die("usage: dmenu [-bfiv] [-close] [-l lines] [-p prompt] [-fn font] [-m monitor]\n"
 	    "             [-nb color] [-nf color] [-sb color] [-sf color] [-w windowid]\n"
 	    "             [-hb color] [-hf color] [-hp items]");
 }
@@ -951,6 +964,8 @@ main(int argc, char *argv[])
 			centered = 0;
 		} else if (!strcmp(argv[i], "-f"))   /* grabs keyboard before reading stdin */
 			fast = 1;
+		else if (!strcmp(argv[i], "-close"))
+			closebuttons = 1;
 		else if (!strcmp(argv[i], "-i")) { /* case-insensitive item matching */
 			fstrncmp = strncasecmp;
 			fstrstr = cistrstr;

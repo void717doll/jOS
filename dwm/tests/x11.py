@@ -220,6 +220,27 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
             wait_for(lambda: prop(root, '_NET_ACTIVE_WINDOW') == [second], 'startup focus stalled')
             wait_for(lambda: prop(second, '_NET_FRAME_EXTENTS') == [1, 1, 33, 1],
                      'ordinary window has no berry frame')
+            for button in (0, 1, 2):
+                picker = subprocess.Popen(['dmenu', '-l', '1', '-close'], env=env,
+                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+                picker.stdin.write(b'first\n')
+                picker.stdin.close()
+                wait_for(menu_visible, 'window picker did not appear')
+                if button:
+                    left, top, width, height, _ = geometry(menu_window())
+                    pos = width - 8 if button == 1 else width // 2
+                    test.XTestFakeMotionEvent(display, 0, left + pos, top + height * 3 // 4, 0)
+                    test.XTestFakeButtonEvent(display, button, True, 0)
+                    test.XTestFakeButtonEvent(display, button, False, 0)
+                    x.XFlush(display)
+                else:
+                    chord(0xffe3, ord('q'))
+                assert picker.wait(timeout=3) == 2 and picker.stdout.read() == b'first\n'
+            subprocess.run([project / 'dwm', '-close', hex(first)], env=env, check=True)
+            event = C.create_string_buffer(192)
+            wait_for(lambda: x.XCheckTypedWindowEvent(display, first, 33, event),
+                     'window close request did not reach the selected client')
+            assert focused_window() == second
             class Attributes(C.Structure):
                 _fields_ = [('background', W), ('pixel', W), ('border', W), ('borderpixel', W),
                             ('bitgravity', I), ('gravity', I), ('backing', I), ('planes', W),

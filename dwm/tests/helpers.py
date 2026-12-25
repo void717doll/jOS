@@ -282,21 +282,54 @@ esac
     }
     assert resources.read_text() == '*.font: monospace:size=12\nst.background: #121212\n'
 
-    script(bindir / 'wmctrl', r'''
+    script(bindir / 'wmctrl', r"""
 case "$*" in
-'-l -x')
-    printf '%s\n' '0x01 0 st.St host st' '0x02 0 st.St host st' \
-        '0x03 1 st.St host st' '0x04 -1 app.App host pinned' ;;
+'-l -x -G')
+    printf '%s\n' '0x01 0 10 20 710 759 dolphin.dolphin host site — Dolphin' \
+        '0x02 0 30 40 820 760 dolphin.dolphin host site — Dolphin' \
+        '0x03 1 -500 20 710 759 dolphin.dolphin host site — Dolphin' \
+        '0x04 -1 10 20 400 300 app.App host pinned' ;;
 *) printf '%s\n' "$*" > "$TRACE" ;;
 esac
-''')
+""")
     script(bindir / 'xprop', 'exit 0\n')
-    script(bindir / 'dmenu', 'cat > "$TRACE.window-menu"\nprintf "%s\\n" "$CHOICE"\n')
+    script(bindir / 'dmenu', r"""
+if [ "$5" = 2 ]; then
+    cat > "$TRACE.confirm"
+    printf '%s\n' "$CONFIRM"
+elif [ "$7" = window ]; then
+    cat > "$TRACE.window-menu"
+    printf '%s\n' "$CHOICE"
+    exit "${ACTION:-0}"
+else
+    cat > "$TRACE.group"
+    [ -n "${MEMBER:-}" ] || exit 1
+    printf '%s\n' "$MEMBER"
+    exit "${MEMBER_ACTION:-0}"
+fi
+""")
+    script(bindir / 'dwm', 'echo "$*" > "$TRACE"')
     menu = project / 'scripts/dwm-window-menu'
-    subprocess.run([menu], env=dict(env, CHOICE='workspace 1: st (2)'), check=True)
+    group = '(2) workspace 1: site — Dolphin'
+    subprocess.run([menu], env=dict(env, CHOICE=group, MEMBER='2. 820x760 at 30, 40'), check=True)
     assert Path(f'{trace}.window-menu').read_text().splitlines() == [
-        'workspace 1: st (1)', 'workspace 1: st (2)', 'workspace 2: st', 'all workspaces: pinned',
+        group, 'workspace 2: site — Dolphin', 'all workspaces: pinned',
+    ]
+    assert Path(f'{trace}.group').read_text().splitlines() == [
+        '1. 710x759 at 10, 20', '2. 820x760 at 30, 40',
     ]
     assert trace.read_text().strip() == '-i -a 0x02'
+    subprocess.run([menu], env=dict(env, CHOICE='workspace 2: site — Dolphin'), check=True)
+    assert trace.read_text().strip() == '-i -a 0x03'
+    trace.unlink()
+    subprocess.run([menu], env=dict(env, CHOICE=group), check=True)
+    assert not trace.exists()
+    subprocess.run([menu], env=dict(env, CHOICE=group, ACTION='2', CONFIRM='cancel'), check=True)
+    assert not trace.exists()
+    subprocess.run([menu], env=dict(env, CHOICE=group, ACTION='2', CONFIRM='close all ' + group), check=True)
+    assert trace.read_text().strip() == '-close 0x01 0x02'
+    subprocess.run([menu], env=dict(env, CHOICE=group, MEMBER='2. 820x760 at 30, 40',
+                                    MEMBER_ACTION='2'), check=True)
+    assert trace.read_text().strip() == '-close 0x02'
 
 print('wifi, wallpapers, themes, and window menu selection: passed (commands mocked)')

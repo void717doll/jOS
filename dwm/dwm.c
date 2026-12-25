@@ -2315,8 +2315,6 @@ setup(void)
 	XDeleteProperty(dpy, root, hotcorneratom);
 	/* init atoms */
 	utf8string = XInternAtom(dpy, "UTF8_STRING", False);
-	wmatom[WMProtocols] = XInternAtom(dpy, "WM_PROTOCOLS", False);
-	wmatom[WMDelete] = XInternAtom(dpy, "WM_DELETE_WINDOW", False);
 	wmatom[WMState] = XInternAtom(dpy, "WM_STATE", False);
 	wmatom[WMTakeFocus] = XInternAtom(dpy, "WM_TAKE_FOCUS", False);
 	netatom[NetActiveWindow] = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False);
@@ -3267,12 +3265,25 @@ main(int argc, char *argv[])
 {
 	if (argc == 2 && !strcmp("-v", argv[1]))
 		die("dwm-"VERSION);
-	else if (argc != 1)
-		die("usage: dwm [-v]");
+	else if (argc != 1 && (argc < 3 || strcmp(argv[1], "-close")))
+		die("usage: dwm [-v] [-close window ...]");
 	if (!setlocale(LC_CTYPE, "") || !XSupportsLocale())
 		fputs("warning: no locale support\n", stderr);
 	if (!(dpy = XOpenDisplay(NULL)))
 		die("dwm: cannot open display");
+	wmatom[WMProtocols] = XInternAtom(dpy, "WM_PROTOCOLS", False);
+	wmatom[WMDelete] = XInternAtom(dpy, "WM_DELETE_WINDOW", False);
+	if (argc > 1) {
+		/* a listed window may already have closed. never force a client to quit. */
+		XSetErrorHandler(xerrordummy);
+		for (int i = 2; i < argc; i++) {
+			Window win = strtoul(argv[i], NULL, 0);
+			if (win)
+				sendevent(win, wmatom[WMDelete], NoEventMask, wmatom[WMDelete], CurrentTime, 0, 0, 0);
+		}
+		XCloseDisplay(dpy);
+		return EXIT_SUCCESS;
+	}
 	checkotherwm();
 	setup();
 #ifdef __OpenBSD__
