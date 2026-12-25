@@ -1166,18 +1166,18 @@ main(void)
 		mons = selmon = &first;
 		layoutpath[0] = '\0';
 		for (size_t i = 0; i < LENGTH(keys); i++) {
-			if (keys[i].mod == (MODKEY|ShiftMask) && keys[i].func == setmode)
+			if (keys[i].mod == (MODKEY|ShiftMask) && keys[i].func == setdesktopmode)
 				floatingkey |= keys[i].keysym == XK_f && keys[i].arg.i == 1;
-			if (keys[i].mod == (MODKEY|ShiftMask) && keys[i].func == setmode)
+			if (keys[i].mod == (MODKEY|ShiftMask) && keys[i].func == setdesktopmode)
 				tiledkey |= keys[i].keysym == XK_t && keys[i].arg.i == 0;
 		}
 		assert(floatingkey && tiledkey);
 		setlayout(&(Arg){.v = &layouts[3]});
-		setmode(&(Arg){.i = 1});
-		setmode(&(Arg){.i = 1});
+		setdesktopmode(&(Arg){.i = 1});
+		setdesktopmode(&(Arg){.i = 1});
 		assert(first.lt[first.sellt] == &layouts[1] && second.lt[second.sellt] == &layouts[1]);
-		setmode(&(Arg){.i = 0});
-		setmode(&(Arg){.i = 0});
+		setdesktopmode(&(Arg){.i = 0});
+		setdesktopmode(&(Arg){.i = 0});
 		assert(first.lt[first.sellt] == &layouts[3] && second.lt[second.sellt] == &layouts[3]);
 	}
 	{

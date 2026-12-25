@@ -57,7 +57,11 @@ dist: clean
 	tar -cf - st-$(VERSION) | gzip > st-$(VERSION).tar.gz
 	rm -rf st-$(VERSION)
 
-install: st
+install: install-files
+	tic -sx -o "$(DESTDIR)$(PREFIX)/share/terminfo" st.info
+	@echo see the jOS README for terminal setup notes.
+
+install-files: st
 	mkdir -p $(DESTDIR)$(PREFIX)/bin
 	cp -f st $(DESTDIR)$(PREFIX)/bin
 	chmod 755 $(DESTDIR)$(PREFIX)/bin/st
@@ -65,8 +69,6 @@ install: st
 	mkdir -p $(DESTDIR)$(MANPREFIX)/man1
 	sed "s/VERSION/$(VERSION)/g" < st.1 > $(DESTDIR)$(MANPREFIX)/man1/st.1
 	chmod 644 $(DESTDIR)$(MANPREFIX)/man1/st.1
-	tic -sx -o "$(DESTDIR)$(PREFIX)/share/terminfo" st.info
-	@echo see the jOS README for terminal setup notes.
 	mkdir -p $(DESTDIR)$(PREFIX)/share/applications
 	cp -f st.desktop $(DESTDIR)$(PREFIX)/share/applications
 
@@ -76,4 +78,4 @@ uninstall:
 	rm -f $(DESTDIR)$(MANPREFIX)/man1/st.1
 	rm -f $(DESTDIR)$(PREFIX)/share/applications/st.desktop
 
-.PHONY: all options check clean dist install uninstall
+.PHONY: all options check clean dist install install-files uninstall

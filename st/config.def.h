@@ -23,7 +23,11 @@ static double maxlatency = 33;
 static unsigned int blinktimeout = 800;
 static unsigned int cursorthickness = 2;
 static int bellvolume = 0;
+#ifdef __OpenBSD__
+char *termname = "xterm-256color";
+#else
 char *termname = "st-256color";
+#endif
 unsigned int tabspaces = 8;
 float alpha = 1.0;
 

@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+
+bin=$(CDPATH= cd "$(dirname "$0")" && pwd)
+export PATH="$bin:/usr/X11R6/bin:/usr/local/bin:/sbin:/usr/sbin:$PATH"
+export XDG_CURRENT_DESKTOP=dwm XDG_SESSION_TYPE=x11 TERMINAL=st
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+	exec dbus-run-session -- "$bin/dwm-session"
+fi
+
+[ ! -r "$HOME/.Xresources" ] || xrdb -merge "$HOME/.Xresources"
+dwm-themes --load
+xsetroot -solid '#181818'
+xidle -timeout 600 -program '/usr/X11R6/bin/xlock -mode blank' &
+idle=$!
+dwm-status &
+bar=$!
+dwm &
+wm=$!
+trap 'kill "$idle" "$bar" "$wm" 2>/dev/null || :' EXIT
+trap 'exit 1' HUP INT TERM
+wait "$wm"

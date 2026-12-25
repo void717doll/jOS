@@ -1,0 +1,31 @@
+#!/bin/sh
+set -eu
+
+case ${0##*/} in
+dwm-calendar) cal | dmenu -l 8 -p calendar; exit ;;
+dwm-battery) apm | dmenu -l 6 -p battery; exit ;;
+esac
+
+case ${1:-} in
+lock) exec xlock -mode blank ;;
+logout)
+	choice=$(printf 'cancel\nlog out\n' | dmenu -i -p 'session:') || exit 0
+	[ "$choice" = 'log out' ] || exit 0
+	exec xprop -root -f _DWM_LOGOUT 8s -set _DWM_LOGOUT yes
+	;;
+volume-up|volume-down|volume-up-small|volume-down-small)
+	case $1 in *-small) step=0.01 ;; *) step=0.05 ;; esac
+	case $1 in volume-up*) sign=+ ;; *) sign=- ;; esac
+	exec sndioctl "output.level=$sign$step"
+	;;
+mute) exec sndioctl 'output.mute=!' ;;
+mic-mute) exec sndioctl 'input.mute=!' ;;
+brightness-up|brightness-down|brightness-up-small|brightness-down-small)
+	case $1 in *-small) step=1 ;; *) step=10 ;; esac
+	case $1 in brightness-up*) direction=-inc ;; *) direction=-dec ;; esac
+	exec xbacklight "$direction" "$step"
+	;;
+power-profile) exec dwm-battery ;;
+network) ifconfig | dmenu -l 15 -p network ;;
+*) echo "unsupported openbsd action: ${1:-}" >&2; exit 1 ;;
+esac

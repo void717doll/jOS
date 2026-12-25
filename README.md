@@ -25,7 +25,7 @@ start jOS from a tty with `startx "$HOME/.local/bin/dwm-session"`.
 | `./deploy.sh --media` | update mpv file associations and dolphin’s application menu |
 | `./deploy.sh --help` | list install and staging options |
 
-### what deploy changes
+### what deploy changes on linux
 
 - installs under `~/.local` unless you set `PREFIX`.
 - clones or updates [bin](https://github.com/void717doll/bin) in `~/bin`
@@ -35,6 +35,26 @@ start jOS from a tty with `startx "$HOME/.local/bin/dwm-session"`.
   `~/.config/mimeapps.list`.
 - installs a [wireplumber rule](dwm/60-jos-usb-audio.conf) that prefers usb
   audio outputs over built-in speakers. microphone selection stays unchanged.
+
+### openbsd
+
+install the compiler and x11 sets, then run `./deploy.sh` as your desktop
+user. the first run uses `doas pkg_add` for gmake, wmctrl, liberation fonts
+and dbus. log in through [xenodm](https://man.openbsd.org/xenodm).
+if needed, enable it for the next boot with `doas rcctl enable xenodm`.
+
+the installer creates `~/.xsession` when missing or empty. for a custom
+session, end it with `exec "$HOME/.local/bin/dwm-session"`. use
+`./deploy.sh --session` to repeat the login setup.
+
+dwm, st, dmenu, tabbed, themes and the window menu are available.
+[sndioctl](https://man.openbsd.org/sndioctl) handles audio keys,
+xbacklight controls supported displays and [apm](https://man.openbsd.org/apm)
+supplies battery status. `super+l` locks with xlock. [xidle](https://man.openbsd.org/xidle)
+locks after ten minutes. `super+n` shows interface details.
+
+linux-specific menus, notifications, capture tools, media integration and
+automatic mounting are outside this port.
 
 ## shortcuts
 

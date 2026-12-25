@@ -74,6 +74,7 @@ check: all
 	-Wl,--wrap=drw_rect,--wrap=drw_map,--wrap=drw_text && "$$check_binary"
 	python3 tests/session.py
 	python3 tests/deploy.py
+	sh tests/openbsd.sh
 	python3 tests/status.py
 	python3 tests/helpers.py
 	python3 tests/network.py

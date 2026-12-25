@@ -3,6 +3,9 @@ set -eu
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 source_dir=$(CDPATH= cd -- "$script_dir/.." && pwd)
+if [ "$(uname -s)" = OpenBSD ]; then
+	exec "$source_dir/../openbsd/deploy.sh" "$@"
+fi
 prefix=${PREFIX:-"$HOME/.local"}
 if [ "$#" -eq 1 ] && [ "$1" = --media ]; then
 	if [ "$(id -u)" = 0 ] || [ -n "${DESTDIR:-}" ]; then

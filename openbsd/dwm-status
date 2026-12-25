@@ -1,0 +1,18 @@
+#!/bin/sh
+
+while :; do
+	battery=$(apm -l 2>/dev/null)
+	case $battery in
+	''|*[!0-9]*|255) battery= ;;
+	*)
+		[ "$battery" -le 100 ] || battery=100
+		if [ "$(apm -a 2>/dev/null)" = 1 ]; then
+			battery="ac $battery"
+		fi
+		battery=$(printf '\017%s%%\020   ' "$battery")
+		;;
+	esac
+	status=$(printf '%s\026%s\027' "$battery" "$(date '+%a %b %d   %H:%M')")
+	xsetroot -name "$status" || exit 1
+	sleep 15
+done
