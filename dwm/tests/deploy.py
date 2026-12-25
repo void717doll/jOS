@@ -50,6 +50,14 @@ with tempfile.TemporaryDirectory(prefix='dwm-deploy-') as directory:
                             'video/mp4=old-player.desktop;\n'
                             '[Removed Associations]\nvideo/mp4=jos-mpv.desktop;other-player.desktop;\n')
     (bindir / 'vim').touch(mode=0o755)
+    (bindir / 'libreoffice').touch(mode=0o755)
+    for name, body in (
+        ('dpkg-query', 'echo installed'),
+        ('dconf', 'case "$1" in read) echo "${BACKGROUND:-}" ;; write) echo "$*" >> "$TRACE.dconf" ;; esac'),
+    ):
+        stub = bindir / name
+        stub.write_text('#!/bin/sh\n' + body + '\n')
+        stub.chmod(0o755)
     cache = bindir / 'kbuildsycoca6'
     cache.write_text('#!/bin/sh\nprintf "%s\\n" "$*" > "$TRACE.kde"\n')
     cache.chmod(0o755)
@@ -139,6 +147,11 @@ with tempfile.TemporaryDirectory(prefix='dwm-deploy-') as directory:
     calls = trace.read_text().splitlines()
     packages = next(call.split() for call in calls if call.startswith(('apt-get install ', 'pacman -S ')))
     assert {'vim', 'pipewire', 'pipewire-pulse', 'wireplumber', 'power-profiles-daemon'} <= set(packages)
+    if packages[0] == 'apt-get':
+        assert {'libreoffice-gtk3', 'dconf-cli'} <= set(packages)
+    background = '/org/libreoffice/registry/org.openoffice.Office.Common/Appearance/UseOnlyWhiteDocBackground'
+    assert Path(f'{trace}.dconf').read_text().strip().splitlines()[-1] == f'write {background} false'
+    Path(f'{trace}.dconf').unlink()
     assert 'xdg-desktop-portal-gtk' in packages
     assert ('kde-style-breeze' if packages[0] == 'apt-get' else 'breeze') in packages
     assert not {'cargo', 'rust', 'rustc'} & set(packages)
@@ -158,8 +171,9 @@ with tempfile.TemporaryDirectory(prefix='dwm-deploy-') as directory:
     xinitrc.write_text('# existing session\n')
     picker.unlink()
     trace.write_text('')
-    result = subprocess.run([deploy, 'setup'], env=fresh_env,
+    result = subprocess.run([deploy, 'setup'], env=dict(fresh_env, BACKGROUND='true'),
                             check=True, capture_output=True, text=True, timeout=30)
+    assert not Path(f'{trace}.dconf').exists()
     assert xinitrc.read_text() == '# existing session\n'
     assert f'startx "{fresh_prefix}/bin/dwm-session"' in result.stdout
     if not shutil.which('xcolor', path=env['PATH']):

@@ -91,6 +91,9 @@ if [ "$dependencies" = true ]; then
 	case "$ID ${ID_LIKE:-}" in
 	*debian*|*ubuntu*)
 		if [ "$need_rust" = true ]; then set -- cargo rustc; fi
+		if [ "$(dpkg-query -W -f='${db:Status-Status}' libreoffice-core 2>/dev/null)" = installed ]; then
+			set -- "$@" libreoffice-gtk3 dconf-cli
+		fi
 		sudo apt-get update
 		sudo apt-get install -y "$@" git build-essential pkg-config ncurses-bin libx11-dev libxinerama-dev libxft-dev \
 			libxcb1-dev libxcursor-dev \
@@ -132,6 +135,13 @@ if [ -z "${DESTDIR:-}" ] && [ -r /usr/share/applications/mpv.desktop ]; then
 		sh "$script_dir/media-defaults.sh" --with-editors
 	else
 		sh "$script_dir/media-defaults.sh"
+	fi
+fi
+if [ -z "${DESTDIR:-}" ] && command -v libreoffice >/dev/null && command -v dconf >/dev/null; then
+	# let the page follow the desktop theme unless the user chose a background.
+	background=/org/libreoffice/registry/org.openoffice.Office.Common/Appearance/UseOnlyWhiteDocBackground
+	if [ -z "$(dconf read "$background")" ]; then
+		dconf write "$background" false || printf 'could not set libreoffice page background\n' >&2
 	fi
 fi
 if [ "$locker" = true ]; then
