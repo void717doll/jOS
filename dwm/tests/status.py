@@ -214,21 +214,35 @@ echo 42
         run('--check-battery')
         return trace.read_text().count('notice\n')
 
+    profile = root / 'profile'
+    changes = root / 'changes'
+    profile.write_text('performance\n')
+    script(bindir / 'powerprofilesctl', r"""
+case "$1" in
+get) cat "${TRACE%/*}/profile" ;;
+set) echo "$2" >> "${TRACE%/*}/changes"
+     echo "$2" > "${TRACE%/*}/profile" ;;
+esac
+""")
+    assert charge(21) == 0 and not changes.exists()
     assert charge(40) == 0
     assert charge(20) == 1
     assert 'battery.low' in trace.read_text()
     run('--refresh')
-    assert '\x01 \x0220%\x01' in Path(str(trace) + '.bar').read_text()
+    assert '\x02 \x0220%\x01' in Path(str(trace) + '.bar').read_text()
     for value in (20, 19, 21, 20):
         assert charge(value) == 1, 'low battery alerts repeated around the threshold'
+    assert changes.read_text().splitlines() == ['power-saver']
     assert trace.read_text().count('close 42') == 1
     assert charge(5) == 2
     assert '-u critical -t 0 -c battery.critical' in trace.read_text()
     run('--refresh')
-    assert '\x01 \x035%\x01' in Path(str(trace) + '.bar').read_text()
+    assert '\x02 \x035%\x01' in Path(str(trace) + '.bar').read_text()
     assert charge(4) == 2
     for state in ('Charging', 'Discharging', 'Charging', 'Discharging'):
         assert charge(5, state) == 2, 'plugging in briefly repeated a low-battery alert'
+    assert changes.read_text().splitlines() == ['power-saver', 'performance', 'power-saver',
+                                               'performance', 'power-saver']
     assert trace.read_text().count('close 42') == 2
     assert charge(50) == 2
     assert charge(80, 'Full') == 3
@@ -250,6 +264,14 @@ echo 42
     (ac / 'online').write_text('1\n')
     charge(5)
     assert trace.read_text().endswith('close 42\n')
+    assert profile.read_text().strip() == 'performance'
+    profile.write_text('power-saver\n')
+    (ac / 'online').write_text('0\n')
+    charge(19)
+    (ac / 'online').write_text('1\n')
+    charge(19)
+    assert profile.read_text().strip() == 'power-saver', 'manual saver was disabled'
+    profile.write_text('balanced\n')
     (ac / 'online').write_text('0\n')
     charge(30)
     trace.write_text(saved_trace)
@@ -272,6 +294,10 @@ echo 42
     checks = [subprocess.Popen([status, '--check-battery'], env=env) for _ in range(4)]
     assert all(check.wait(timeout=3) == 0 for check in checks)
     assert trace.read_text().count('notice\n') == 8, 'concurrent checks duplicated the alert'
+    (ac / 'online').write_text('1\n')
+    charge(20)
+    assert profile.read_text().strip() == 'balanced'
+    (ac / 'online').write_text('0\n')
     (battery / 'present').write_text('0\n')
 
     script(bindir / 'pactl', 'exit 1\n')
@@ -354,7 +380,7 @@ with open(os.environ['BAR_LOG'], 'a') as output:
         wait_bar('\x01 \x0460%', 3)
         (battery / 'capacity').write_text('5\n')
         os.write(event_fd, b'power_supply\n')
-        wait_bar('\x01 \x035%\x01')
+        wait_bar('\x02 \x035%\x01')
         (root / 'light').write_text('75')
         os.write(event_fd, b'backlight\n')
         wait_bar('\x01 75%\x01')

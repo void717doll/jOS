@@ -112,6 +112,9 @@ clipboard history and nextcloud sync start at login.
 
 ## power
 
+at 20% or below on battery, jOS switches to power saver. plugging in restores
+the previous profile. automatic changes leave brightness alone.
+
 click the battery to choose a profile. power saver sets brightness to 35%,
 balanced to 60%, and performance to 85%. right-click for the last 24 hours
 of battery readings. click the lightbulb to keep the screen awake.

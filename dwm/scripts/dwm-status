@@ -169,6 +169,7 @@ status() {
 }
 
 battery_notice() {
+	command -v dunstify >/dev/null 2>&1 || return 1
 	local id
 	id=$(timeout 2 dunstify -p -a dwm-battery -u "$1" -t "$2" -c "battery.$3" \
 		-h "string:x-dunst-stack-tag:dwm-battery-${device##*/}" "$4" "$capacity%") || return 1
@@ -178,6 +179,7 @@ battery_notice() {
 }
 
 power_notice() {
+	command -v dunstify >/dev/null 2>&1 || return 1
 	if [ "$1" = connected ]; then
 		timeout 2 dunstify -a dwm-power -u low -t 5000 -c power.connected \
 			-h string:x-dunst-stack-tag:dwm-power "charger connected" "laptop is charging"
@@ -198,8 +200,37 @@ power_sound() {
 	fi
 }
 
+auto_power_saver() {
+	local saved=$state_dir/auto-profile current previous
+	local cache=${XDG_RUNTIME_DIR:-${XDG_CACHE_HOME:-"$HOME/.cache"}}/dwm/status/power-profile
+	command -v powerprofilesctl >/dev/null 2>&1 || return 0
+	if (( plugged_in )); then
+		[[ -f $saved ]] || return 0
+		previous=$(<"$saved")
+		if [[ $previous == balanced || $previous == performance ]]; then
+			current=$(timeout 2 powerprofilesctl get) || return 1
+			if [[ $current == power-saver ]]; then
+				timeout 3 powerprofilesctl set "$previous" || return 1
+				rm -f "$cache"
+			fi
+		fi
+		rm -f "$saved"
+	elif (( low_battery )) && [[ ! -f $saved ]]; then
+		current=$(timeout 2 powerprofilesctl get) || return 1
+		case "$current" in
+		balanced|performance|power-saver) ;;
+		*) return 1 ;;
+		esac
+		printf '%s\n' "$current" > "$saved" || return 1
+		if [[ $current != power-saver ]] && ! timeout 3 powerprofilesctl set power-saver; then
+			rm -f "$saved"
+			return 1
+		fi
+		rm -f "$cache"
+	fi
+}
+
 check_battery() (
-	command -v dunstify >/dev/null 2>&1 || return 0
 	state_dir=${XDG_STATE_HOME:-"$HOME/.local/state"}/dwm/battery
 	notice_dir=${XDG_RUNTIME_DIR:-${XDG_CACHE_HOME:-"$HOME/.cache"}}/dwm/battery-notices
 	declare -A active
@@ -211,6 +242,8 @@ check_battery() (
 		[ -r "$device/type" ] && [ "$(<"$device/type")" = Mains ] || continue
 		[ -r "$device/online" ] && [ "$(<"$device/online")" = 1 ] && ac_online=1
 	done
+	plugged_in=$ac_online
+	low_battery=0
 	ac_state=$state_dir/power
 	if [ -r "$ac_state" ]; then
 		previous_ac=$(<"$ac_state")
@@ -232,6 +265,13 @@ check_battery() (
 		[ ! -r "$device/present" ] || [ "$(<"$device/present")" = 1 ] || continue
 		read_capacity "$device" || continue
 		state=$(<"$device/status") || continue
+		if [[ ! -r $device/scope || $(<"$device/scope") != Device ]]; then
+			if [[ $state == Charging ]]; then
+				plugged_in=1
+			elif [[ $state == Discharging ]] && (( capacity <= 20 )); then
+				low_battery=1
+			fi
+		fi
 		name=${device##*/}
 		state_file=$state_dir/$name
 		flags=0
@@ -269,6 +309,7 @@ check_battery() (
 			printf '%s %s\n' "$flags" "$full_at" > "$state_file.tmp" && mv "$state_file.tmp" "$state_file"
 		fi
 	done
+	auto_power_saver
 	for notice in "$notice_dir"/*; do
 		[ -f "$notice" ] || continue
 		read -r id level < "$notice"
