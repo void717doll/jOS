@@ -108,6 +108,7 @@ right-click anywhere in the overview to dismiss it.
 without a compositor, the grouped window list opens instead.
 
 weather and package checks start automatically. click the weather icon for the forecast or the arrow for updates.
+click the bell for notification history. middle-click to toggle do not disturb.
 clipboard history and nextcloud sync start at login.
 
 ## power

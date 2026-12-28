@@ -231,6 +231,7 @@ static const Button buttons[] = {
 	{ ClkBattery,          0,              Button1,        spawn,          SHCMD("dwm-action power-profile") },
 	{ ClkBattery,          0,              Button3,        spawn,          SHCMD("dwm-battery") },
 	{ ClkNotifications,    0,              Button1,        spawn,          SHCMD("dwm-notifications") },
+	{ ClkNotifications,    0,              Button2,        spawn,          SHCMD("dwm-action do-not-disturb") },
 	{ ClkClock,             0,              Button1,        spawn,          SHCMD("dwm-calendar") },
 	{ ClkClock,             0,              Button2,        spawn,          {.v = termcmd } },
 	{ ClkWifi,              0,              Button1,        spawn,          SHCMD("dwm-action network") },

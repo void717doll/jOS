@@ -33,7 +33,15 @@ with tempfile.TemporaryDirectory(prefix='dwm-status-') as directory:
     status.chmod(0o755)
     shutil.copy2(project / 'scripts' / 'dwm-bluetooth', bindir / 'dwm-bluetooth')
     shutil.copy2(project / 'scripts' / 'dwm-notifications', bindir / 'dwm-notifications')
-    script(bindir / 'dunstctl', 'printf "[]\\n"\n')
+    shutil.copy2(project / 'scripts' / 'dwm-action', bindir / 'dwm-action')
+    script(bindir / 'dunstctl', r"""
+case "$1" in
+is-paused) if [ -f "$TRACE.paused" ]; then echo true; else echo false; fi ;;
+set-paused) [ "$2" = toggle ]
+    if [ -f "$TRACE.paused" ]; then rm "$TRACE.paused"; else touch "$TRACE.paused"; fi ;;
+history) echo '[]' ;;
+esac
+""")
     bluetooth_power = root / 'bluetooth-power'
     bluetooth_power.write_text('yes\n')
     script(bindir / 'bluetoothctl', '''[ "$1" = show ]
@@ -72,6 +80,9 @@ esac
                               capture_output=True, text=True, timeout=10).stdout.strip()
 
     assert run('--once') == ' 73%    50%    30%    -    on   \x1a +72°F sunny\x1b    10/05/2026 09:07 pm'
+    for bell in ('', ''):
+        subprocess.run([bindir / 'dwm-action', 'do-not-disturb'], env=dict(env, TEST_TIME='1080'), check=True, timeout=5)
+        assert f'\x1c{bell}\x1d' in Path(str(trace) + '.bar').read_text()
     awake = root / 'keep-awake'
     script(bindir / 'dwm-updates', 'echo checked >> "$TRACE.updates"\necho 3\n')
     run('--refresh', DWM_KEEP_AWAKE=str(awake))
@@ -359,7 +370,7 @@ with open(os.environ['BAR_LOG'], 'a') as output:
 """)
     (bindir / 'xsetroot').chmod(0o755)
     counts = root / 'counts'
-    script(bindir / 'dunstctl', 'echo count >> "$COUNTS"\nwhile [ ! -f "$COUNTS.ready" ]; do sleep 0.03; done\nprintf "[]\\n"\n')
+    script(bindir / 'dunstctl', 'if [ "$1" = is-paused ]; then echo false; exit; fi\necho count >> "$COUNTS"\nwhile [ ! -f "$COUNTS.ready" ]; do sleep 0.03; done\nprintf "[]\\n"\n')
     bar_log = root / 'bar.log'
     daemon = subprocess.Popen([status], env=dict(env, TEST_TIME='6000',
                               COUNTS=str(counts), EVENTS=str(events), LIGHT=str(root / 'light'),

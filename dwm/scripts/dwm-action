@@ -26,6 +26,10 @@ network)
 bluetooth)
 	exec "$bindir/dwm-bluetooth"
 	;;
+do-not-disturb)
+	timeout 2 dunstctl set-paused toggle || fail 'could not toggle do not disturb'
+	exec "$bindir/dwm-status" --refresh
+	;;
 power-profile)
 	current=$(timeout 3 powerprofilesctl get 2>/dev/null) || current=
 	[ "$current" != power-saver ] || current='power saver'
