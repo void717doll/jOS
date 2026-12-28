@@ -415,7 +415,7 @@ main(void)
 		statusbar(100, 1);
 		assert(!strcmp(rendered, "bat 73% charging"));
 		assert(wifistart == -1 && wifiend == -1);
-		strcpy(stext, "\005 muted\001   \007\004\021\004 15%\005 43ms\010\001   \030\004 on\031\001   \032 sunny\033   \026 date\027");
+		strcpy(stext, "\005 muted\001   \007\004\021\004 15%\005 43ms\010\001   \030\004 on\031\001   \032 sunny\033   \034\035   \026 date\027");
 		statusbar(100, 0);
 		assert(wifistart == (int)strlen(" muted   ") * 8);
 		assert(wifiend - wifistart == (int)strlen(" 15% 43ms") * 8);
@@ -446,9 +446,10 @@ main(void)
 			assert(launches == before + 3);
 			assert(bluetoothstart == wifiend + 3 * 8);
 			assert(bluetoothend - bluetoothstart == (int)strlen(" on") * 8);
-		assert(weatherstart == bluetoothend + 3 * 8);
-		assert(weatherend - weatherstart == (int)strlen(" sunny") * 8);
-		assert(clockstart == weatherend + 3 * 8);
+			assert(weatherstart == bluetoothend + 3 * 8);
+			assert(weatherend - weatherstart == (int)strlen(" sunny") * 8);
+			assert(notificationsstart == weatherend + 3 * 8);
+			assert(clockstart == notificationsend + 3 * 8);
 			assert(clockend - clockstart == (int)strlen(" date") * 8);
 			click.xbutton.button = Button1;
 			click.xbutton.x = start + clockstart;
@@ -476,6 +477,10 @@ main(void)
 			click.xbutton.x = start + weatherend;
 			buttonpress(&click);
 			assert(launches == before + 8);
+			click.xbutton.button = Button2;
+			click.xbutton.x = start + notificationsstart;
+			buttonpress(&click);
+			assert(launches == before + 9);
 			drw = &drawing;
 			click.xbutton.button = Button1;
 			click.xbutton.x = TEXTW(tags[0]) * LENGTH(tags) + 1;
