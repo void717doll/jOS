@@ -1,11 +1,10 @@
 /* See LICENSE file for copyright and license details. */
 
 /* appearance */
+#include "appearance.h"
 static const unsigned int borderpx  = 1;        /* border pixel of windows */
 static int titles = 1;                        /* initial title bar visibility */
-static const unsigned int titlebarheight = 30;
 static const unsigned int resizegrip = 6;
-static const unsigned int gappx     = 6;
 static const unsigned int systraypinning = 0;   /* 0 follows focus; otherwise monitor number, starting at 1 */
 static const unsigned int systrayspacing = 2;
 static const int systraypinningfailfirst = 1;
@@ -14,7 +13,6 @@ static const unsigned int snap      = 32;       /* snap pixel */
 static const unsigned int hotcornersize = 4;    /* top-left corner opens the all-window switcher */
 static int showbar                  = 1;        /* 0 means no bar */
 static const int topbar             = 0;        /* 0 means bottom bar */
-static const char *fonts[]          = { "monospace:size=14", "FontAwesome:size=14", "Material Icons:size=14" };
 static const char col_gray1[]       = "#222222";
 static const char col_gray2[]       = "#444444";
 static const char col_gray3[]       = "#bbbbbb";
@@ -41,11 +39,6 @@ static const char *colors[][3] = {
 	[SchemeMuted] = { "#888888", col_gray1, col_gray2 },
 	[SchemeYellow] = { "#e5d567", col_gray1, col_gray2 },
 	[SchemeAwake]  = { "#ffdb37", col_gray1, col_gray2 },
-};
-
-static const char *titlecolors[][3] = {
-	{ "#cccccc", "#222222", "#444444" },
-	{ "#ffffff", "#666666", "#666666" },
 };
 
 /* tagging */

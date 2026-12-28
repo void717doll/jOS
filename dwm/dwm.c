@@ -2241,12 +2241,6 @@ loadresources(int reload)
 		{ "selforeground", &colors[SchemeSel][ColFg] },
 		{ "selbackground", &colors[SchemeSel][ColBg] },
 		{ "selbordercolor", &colors[SchemeSel][ColBorder] },
-		{ "titleforeground", &titlecolors[0][ColFg] },
-		{ "titlebackground", &titlecolors[0][ColBg] },
-		{ "titlebordercolor", &titlecolors[0][ColBorder] },
-		{ "seltitleforeground", &titlecolors[1][ColFg] },
-		{ "seltitlebackground", &titlecolors[1][ColBg] },
-		{ "seltitlebordercolor", &titlecolors[1][ColBorder] },
 	};
 
 	memcpy(colors, defaultcolors, sizeof colors);
@@ -2270,6 +2264,13 @@ loadresources(int reload)
 		value = resourcecolor(resources[i].name, reload);
 		if (value)
 			*resources[i].target = value;
+	}
+	for (size_t i = 0; i < LENGTH(titleresources); i++) {
+		for (size_t j = 0; j < LENGTH(titleresources[i]); j++) {
+			value = resourcecolor(titleresources[i][j], reload);
+			if (value)
+				titlecolors[i][j] = value;
+		}
 	}
 }
 

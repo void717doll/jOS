@@ -229,6 +229,9 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                                               env=env, stdout=wmlog, stderr=wmlog)
                 manager = x.XInternAtom(display, b'_NET_WM_CM_S0', 0)
                 wait_for(lambda: x.XGetSelectionOwner(display, manager), 'compositor startup failed')
+                resources = b'dwm.seltitlebackground: #315579\n'
+                resource_atom = x.XInternAtom(display, b'RESOURCE_MANAGER', 0)
+                x.XChangeProperty(display, root, resource_atom, 31, 8, 0, resources, len(resources))
                 sample = window('preview')
                 wait_for(lambda: focused_window() == sample, 'preview window missing')
                 chord(0xffeb, ord('2'))
@@ -236,18 +239,19 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 wait_for(lambda: find_window(b'dwm-overview'), 'overview did not open')
                 grid = find_window(b'dwm-overview')
 
-                def pixel():
-                    image = x.XGetImage(display, grid, 512, 384, 1, 1, 0xffffffff, 2)
+                def pixel(px=512, py=384):
+                    image = x.XGetImage(display, grid, px, py, 1, 1, 0xffffffff, 2)
                     color = x.XGetPixel(image, 0, 0)
                     x.XDestroyImage(image)
                     return color
 
+                wait_for(lambda: pixel(512, 20) == 0x315579, 'overview ignored the dwm title color')
                 for color in (0xcc3311, 0x1166cc):
                     x.XSetWindowBackground(display, sample, color)
                     x.XClearWindow(display, sample)
                     x.XFlush(display)
                     wait_for(lambda: pixel() == color, 'off-workspace thumbnail stopped updating')
-                test.XTestFakeMotionEvent(display, 0, 990, 734, 0)
+                test.XTestFakeMotionEvent(display, 0, 1002, 21, 0)
                 test.XTestFakeButtonEvent(display, 1, True, 0)
                 test.XTestFakeButtonEvent(display, 1, False, 0)
                 x.XFlush(display)
@@ -258,6 +262,7 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 x.XFlush(display)
                 wait_for(lambda: not find_window(b'dwm-overview'), 'empty overview stayed open')
                 chord(0xffeb, ord('1'))
+                x.XChangeProperty(display, root, resource_atom, 31, 8, 0, b'', 0)
                 compositor.terminate()
                 compositor.wait(timeout=3)
                 print('live off-workspace previews and close button: passed')

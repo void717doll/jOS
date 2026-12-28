@@ -11,24 +11,26 @@
 
 #include "drw.h"
 #include "util.h"
+#include "appearance.h"
 
-enum { Page = 12, Gap = 16, Header = 64, Caption = 36 };
+enum { Page = 12 };
 typedef struct {
 	Window win;
 	Picture source;
 	int w, h;
+	int x, y, width, height;
 	char label[512];
 } Preview;
 
 static Display *dpy;
 static Window root, overlay;
 static Atom clients, title, desktop, active, protocols, deletewin;
-static int searchwidth;
+static int searchwidth, bh, padding;
 static Drw *drw;
 static Picture buffer;
 static Clr *normal, *selected;
 static Preview *items;
-static int count, current, width, height, columns, cellw, cellh;
+static int count, current, width, height, columns;
 
 /* clients can disappear between reading the window list and drawing a frame. */
 static int
@@ -109,43 +111,78 @@ loadwindows(void)
 }
 
 static void
-draw(void)
+drawpreview(Preview *p, int focused)
+{
+	int w = p->width, h = p->height - titlebarheight;
+	int x = p->x, y = p->y + titlebarheight;
+	double scale = MAX((double)p->w / (w - 2), (double)p->h / (h - 2));
+	int pw = MAX(1, p->w / scale), ph = MAX(1, p->h / scale);
+	XTransform transform = {{{XDoubleToFixed(scale), 0, 0},
+	                         {0, XDoubleToFixed(scale), 0},
+	                         {0, 0, XDoubleToFixed(1)}}};
+	Clr *scheme = focused ? selected : normal;
+
+	drw_setscheme(drw, scheme);
+	drw_text(drw, x, p->y, w - titlebarheight, titlebarheight, padding, p->label, 0);
+	drw_text(drw, x + w - titlebarheight, p->y, titlebarheight, titlebarheight,
+	         (titlebarheight - drw_fontset_getwidth(drw, "×")) / 2, "×", 0);
+	XSetForeground(dpy, drw->gc, scheme[ColBorder].pixel);
+	XDrawRectangle(dpy, drw->drawable, drw->gc, x, p->y, w - 1, p->height - 1);
+	XRenderSetPictureTransform(dpy, p->source, &transform);
+	XRenderComposite(dpy, PictOpOver, p->source, None, buffer, 0, 0, 0, 0,
+	                 x + (w - pw) / 2, y + (h - ph) / 2, pw, ph);
+}
+
+static void
+layout(void)
 {
 	int first = current / Page * Page;
 	int visible = MIN(Page, count - first);
-	char heading[160];
+	int rows, cellh;
 
 	columns = 1;
 	while (columns * columns < visible)
 		columns++;
-	cellw = (width - Gap) / columns;
-	cellh = (height - Header) / ((visible + columns - 1) / columns);
-	drw_setscheme(drw, normal);
-	drw_rect(drw, 0, 0, width, height, 1, 1);
-	snprintf(heading, sizeof heading, "%d window%s     page %d / %d     esc  back",
-	         count, count == 1 ? "" : "s", first / Page + 1, (count + Page - 1) / Page);
-	drw_text(drw, 0, 0, width - searchwidth, Header, Gap, heading, 0);
-	drw_text(drw, width - searchwidth, 0, searchwidth, Header, 0, "ctrl+f  search", 0);
+	rows = (visible + columns - 1) / columns;
+	cellh = (height - bh - gappx) / rows;
 	for (int i = 0; i < visible; i++) {
 		Preview *p = &items[first + i];
-		int x = Gap + i % columns * cellw, y = Header + i / columns * cellh;
-		int w = cellw - Gap, h = cellh - Gap - Caption;
-		double scale = MAX((double)p->w / (w - 8), (double)p->h / (h - 8));
-		int pw = MAX(1, p->w / scale), ph = MAX(1, p->h / scale);
-		XTransform transform = {{{XDoubleToFixed(scale), 0, 0},
-		                         {0, XDoubleToFixed(scale), 0},
-		                         {0, 0, XDoubleToFixed(1)}}};
-
-		drw_setscheme(drw, first + i == current ? selected : normal);
-		if (first + i == current)
-			drw_rect(drw, x, y, w, h + Caption, 0, 1);
-		XRenderSetPictureTransform(dpy, p->source, &transform);
-		XRenderComposite(dpy, PictOpOver, p->source, None, buffer, 0, 0, 0, 0,
-		                 x + (w - pw) / 2, y + (h - ph) / 2, pw, ph);
-		drw_text(drw, x, y + h, w - Caption, Caption, 10, p->label, 0);
-		drw_text(drw, x + w - Caption, y + h, Caption, Caption, 11, "×", 0);
+		int col = i % columns;
+		int ncols = MIN(columns, visible - i + col);
+		int span = width - gappx;
+		p->x = gappx + col * span / ncols;
+		p->y = gappx + i / columns * cellh;
+		p->width = (col + 1) * span / ncols - p->x;
+		p->height = cellh - gappx;
 	}
+}
+
+static void
+draw(void)
+{
+	int first = current / Page * Page;
+	char position[32];
+
+	drw_setscheme(drw, normal);
+	drw_rect(drw, 0, 0, width, height, 1, 1);
+	snprintf(position, sizeof position, "%d/%d", current + 1, count);
+	drw_text(drw, 0, height - bh, width - searchwidth, bh, padding, position, 0);
+	drw_text(drw, width - searchwidth, height - bh, searchwidth, bh, padding, "search", 0);
+	for (int i = first; i < MIN(count, first + Page); i++)
+		drawpreview(&items[i], i == current);
 	drw_map(drw, overlay, 0, 0, width, height);
+}
+
+static int
+previewat(int x, int y)
+{
+	int first = current / Page * Page;
+	for (int i = first; i < MIN(count, first + Page); i++) {
+		Preview *p = &items[i];
+		if (x >= p->x && x < p->x + p->width && y >= p->y && y < p->y + p->height)
+			return i;
+	}
+	return -1;
 }
 
 static void
@@ -186,6 +223,7 @@ run(void)
 		if (reload) {
 			if (!loadwindows())
 				return 0;
+			layout();
 			reload = 0;
 		}
 		draw();
@@ -223,26 +261,28 @@ run(void)
 				if (key == XK_Next) current = MIN(count - 1, current + Page);
 				if (key == XK_Prior) current = MAX(0, current - Page);
 				current = (current + count) % count;
+				layout();
 			} else if (e.type == ButtonPress || e.type == MotionNotify) {
-				int x = (e.type == MotionNotify ? e.xmotion.x : e.xbutton.x) - Gap;
-				int y = (e.type == MotionNotify ? e.xmotion.y : e.xbutton.y) - Header;
+				int x = e.type == MotionNotify ? e.xmotion.x : e.xbutton.x;
+				int y = e.type == MotionNotify ? e.xmotion.y : e.xbutton.y;
 				int button = e.type == ButtonPress ? e.xbutton.button : 0;
-				int index = current / Page * Page + y / cellh * columns + x / cellw;
-				if (button == Button1 && y < 0 && x >= width - searchwidth - Gap && x < width - Gap)
+				int index = previewat(x, y);
+				if (button == Button1 && y >= height - bh && x >= width - searchwidth)
 					return 1;
 				if (button == Button4 || button == Button5) {
 					current = button == Button4 ? MAX(0, current - Page) : MIN(count - 1, current + Page);
+					layout();
 					continue;
 				}
-				if (x < 0 || y < 0 || x / cellw >= columns || x % cellw >= cellw - Gap ||
-				    y % cellh >= cellh - Gap || index >= count || index / Page != current / Page) {
+				if (index < 0) {
 					if (button == Button1)
 						return 0;
 					continue;
 				}
 				current = index;
-				if (button == Button2 || (button == Button1 && x % cellw >= cellw - Gap - Caption &&
-				    y % cellh >= cellh - Gap - Caption))
+				Preview *p = &items[current];
+				if (button == Button2 || (button == Button1 && y < p->y + (int)titlebarheight &&
+				    x >= p->x + p->width - (int)titlebarheight))
 					request(1);
 				else if (button == Button1) {
 					request(0);
@@ -256,9 +296,6 @@ run(void)
 int
 main(int argc, char **argv)
 {
-	const char *fonts[] = {"monospace:size=12"};
-	const char *colors[] = {"#c7cbd1", "#17191d"};
-	const char *highlight[] = {"#17191d", "#b7d6fa"};
 	XSetWindowAttributes attrs = {.override_redirect = True,
 		.event_mask = ExposureMask | ButtonPressMask | PointerMotionMask | KeyPressMask};
 	int screen, x = 0, y = 0, n;
@@ -300,9 +337,21 @@ main(int argc, char **argv)
 	drw = drw_create(dpy, screen, root, width, height);
 	if (!drw_fontset_create(drw, fonts, LENGTH(fonts)))
 		return 1;
-	searchwidth = drw_fontset_getwidth(drw, "ctrl+f  search") + Gap;
-	normal = drw_scm_create(drw, colors, LENGTH(colors));
-	selected = drw_scm_create(drw, highlight, LENGTH(highlight));
+	bh = drw->fonts->h + 3;
+	padding = drw->fonts->h / 2;
+	searchwidth = drw_fontset_getwidth(drw, "search") + 2 * padding;
+	for (size_t i = 0; i < LENGTH(titleresources); i++) {
+		for (size_t j = 0; j < LENGTH(titleresources[i]); j++) {
+			XColor parsed;
+			const char *value = XGetDefault(dpy, "dwm", titleresources[i][j]);
+			if (!value && i == 0 && j == ColBg)
+				value = XGetDefault(dpy, "dwm", "background");
+			if (value && XParseColor(dpy, DefaultColormap(dpy, screen), value, &parsed))
+				titlecolors[i][j] = value;
+		}
+	}
+	normal = drw_scm_create(drw, titlecolors[0], 3);
+	selected = drw_scm_create(drw, titlecolors[1], 3);
 	buffer = XRenderCreatePicture(dpy, drw->drawable,
 	         XRenderFindVisualFormat(dpy, DefaultVisual(dpy, screen)), 0, NULL);
 	XMapRaised(dpy, overlay);
@@ -313,8 +362,8 @@ main(int argc, char **argv)
 	XSetErrorHandler(xerror);
 	int result = run();
 	free(items);
-	drw_scm_free(drw, normal, LENGTH(colors));
-	drw_scm_free(drw, selected, LENGTH(highlight));
+	drw_scm_free(drw, normal, 3);
+	drw_scm_free(drw, selected, 3);
 	drw_free(drw);
 	XCloseDisplay(dpy);
 	return result;
