@@ -73,10 +73,14 @@ case "${1:-}" in
 	exit "$result"
 	;;
 '')
+	if [ -n "${DWM_KEEP_AWAKE:-}" ]; then
+		: > "$DWM_KEEP_AWAKE.updates"
+	fi
 	while :; do
 		choice=$(printf 'cancel\nlist packages\nupdate\n' | dmenu -i -p 'updates:') || exit 0
 		case "$choice" in
 		'list packages')
+			[ -r "$packages" ] || check || :
 			if [ ! -r "$packages" ]; then
 				printf 'update list unavailable\n'
 			elif [ ! -s "$packages" ]; then

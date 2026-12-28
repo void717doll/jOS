@@ -120,13 +120,18 @@ cached() (
 )
 
 sample_status() {
-	weather=$(cached weather-oceanside 300 "$bindir/dwm-weather")
+	weather=
+	if [[ -z $DWM_KEEP_AWAKE || -f $DWM_KEEP_AWAKE.weather ]]; then
+		weather=$(cached weather-oceanside 300 "$bindir/dwm-weather")
+	fi
 	notification_text=
 	if notifications=$("$bindir/dwm-notifications" --count 2>/dev/null) && [[ $notifications =~ ^[1-9][0-9]*$ ]]; then
 		notification_text=$(printf '   \034 %s\035' "$notifications")
 	fi
 	updates=
-	if count=$("$bindir/dwm-updates" --count 2>/dev/null) && [[ $count =~ ^[1-9][0-9]*$ ]]; then
+	if [[ -n $DWM_KEEP_AWAKE && ! -f $DWM_KEEP_AWAKE.updates ]]; then
+		updates=$(printf '   \036\037')
+	elif count=$("$bindir/dwm-updates" --count 2>/dev/null) && [[ $count =~ ^[1-9][0-9]*$ ]]; then
 		if [ "${1:-}" = color ]; then
 			updates=$(printf '   \036\004\001 %s\037' "$count")
 		else
@@ -353,7 +358,7 @@ case "${1:-}" in
 	charging=0
 	event=
 	while :; do
-		if [ "$SECONDS" -ge "$next_update_check" ]; then
+		if (( SECONDS >= next_update_check )) && [[ -n $DWM_KEEP_AWAKE && -f $DWM_KEEP_AWAKE.updates ]]; then
 			"$bindir/dwm-updates" --check 3>&- >/dev/null 2>&1 &
 			next_update_check=$((SECONDS + 900))
 		fi

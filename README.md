@@ -92,6 +92,9 @@ automatic mounting are outside this port.
 | `ctrl+shift+w` | close the selected tab |
 | `super+shift+q` | close the focused window |
 
+click the weather or update icon to start its checks for this session.
+clipboard history and nextcloud sync start at login.
+
 ## power
 
 click the battery to choose a profile. power saver sets brightness to 35%,

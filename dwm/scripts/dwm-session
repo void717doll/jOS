@@ -68,7 +68,8 @@ cleanup() {
 	for child in $children; do
 		kill "$child" 2>/dev/null || :
 	done
-	rm -f "$DWM_KEEP_AWAKE" "$DWM_KEEP_AWAKE.status" "$DWM_KEEP_AWAKE.media" "$awake_dir/theme-baseline"
+	rm -f "$DWM_KEEP_AWAKE" "$DWM_KEEP_AWAKE.status" "$DWM_KEEP_AWAKE.media" \
+		"$DWM_KEEP_AWAKE.weather" "$DWM_KEEP_AWAKE.updates" "$awake_dir/theme-baseline"
 	rmdir "$awake_dir"
 }
 trap cleanup EXIT

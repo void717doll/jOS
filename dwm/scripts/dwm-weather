@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 from datetime import date
+from pathlib import Path
 
 
 def describe_weather(code):
@@ -37,6 +38,8 @@ def weather_art(code):
 
 
 if '--forecast' in sys.argv[1:]:
+    if os.environ.get('DWM_KEEP_AWAKE'):
+        Path(os.environ['DWM_KEEP_AWAKE'] + '.weather').touch()
     os.execlp('st', 'st', '-c', 'dwm-weather', '-t', 'weather', '-g', '54x20',
               '-e', sys.executable, os.path.abspath(__file__), '--show-forecast')
 

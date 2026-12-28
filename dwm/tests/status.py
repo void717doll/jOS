@@ -73,10 +73,20 @@ esac
 
     assert run('--once') == ' 73%    50%    30%    -    on   \x1a +72°F sunny\x1b    10/05/2026 09:07 pm'
     awake = root / 'keep-awake'
+    script(bindir / 'dwm-updates', 'echo checked >> "$TRACE.updates"\necho 3\n')
+    run('--refresh', DWM_KEEP_AWAKE=str(awake))
+    bar = Path(str(trace) + '.bar').read_text()
+    assert '\x1a\x1b' in bar and '\x1e\x1f' in bar
+    assert not Path(str(trace) + '.updates').exists()
+    Path(str(awake) + '.weather').touch()
+    Path(str(awake) + '.updates').touch()
     for color in ('\x05', '\x09'):
         run('--refresh', DWM_KEEP_AWAKE=str(awake))
         assert f'\x0b{color}\x01\x0c' in Path(str(trace) + '.bar').read_text()
         awake.touch()
+    bar = Path(str(trace) + '.bar').read_text()
+    assert 'sunny' in bar and ' 3\x1f' in bar
+    (bindir / 'dwm-updates').unlink()
     run('--check-battery')
     assert not trace.exists(), 'initial ac state should not notify'
     (mains / 'online').write_text('1\n')
