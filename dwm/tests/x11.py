@@ -369,7 +369,11 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 remote = window('remote', app=app)
                 wait_for(lambda: focused_window() == remote, 'remote window missing')
                 chord(0xffeb, ord('1'))
-                older = window('older', app=app)
+                older = window('older', app='Startup')
+                wait_for(lambda: focused_window() == older, 'startup window missing')
+                hint = f'older\0{app}\0'.encode()
+                x.XChangeProperty(display, older, x.XInternAtom(display, b'WM_CLASS', 0),
+                                  31, 8, 0, hint, len(hint))
                 unrelated = window('unrelated', app='Other')
                 newest = window('newest', app=app)
                 wait_for(lambda: focused_window() == newest, 'newest window missing')

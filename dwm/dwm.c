@@ -112,7 +112,8 @@ struct Client {
 	int savedx, savedy, savedw, savedh;
 	int floatx, floaty, floatw, floath, floatvalid, alwaysfloating, ismpv, isark;
 	int titlex, titlew, groupcount;
-	XrmQuark group;
+	XrmQuark group, appclass;
+	int tabgroup, dialog;
 	char grouplabel[128];
 	const char *barlabel;
 	unsigned int tags;
@@ -393,6 +394,35 @@ static Window root, wmcheckwin;
 struct NumTags { char limitexceeded[LENGTH(tags) > 31 ? -1 : 1]; };
 
 /* function implementations */
+static void
+cacheclass(Client *c, XClassHint *hint)
+{
+	const char *class = hint->res_class ? hint->res_class : "";
+	const char *instance = hint->res_name ? hint->res_name : "";
+
+	c->ismpv = !strcmp(class, "mpv") || !strcmp(class, "Mpv") || !strcmp(instance, "mpv");
+	c->appclass = *class ? XrmStringToQuark(class) : NULLQUARK;
+	c->tabgroup = !strcmp(class, "tabbed") && !strcmp(instance, "dwm-tabs");
+	if (c->dialog || c->tabgroup)
+		c->group = NULLQUARK;
+	else if (c->ismpv)
+		c->group = XrmStringToQuark("mpv");
+	else if (!strcmp(class, "Dolphin") || !strcmp(class, "org.kde.dolphin"))
+		c->group = XrmStringToQuark("dolphin");
+	else
+		c->group = c->appclass;
+}
+
+static void
+refreshclass(Client *c)
+{
+	XClassHint hint = {0};
+	XGetClassHint(dpy, c->win, &hint);
+	cacheclass(c, &hint);
+	XFree(hint.res_class);
+	XFree(hint.res_name);
+}
+
 void
 applyrules(Client *c)
 {
@@ -408,13 +438,7 @@ applyrules(Client *c)
 	XGetClassHint(dpy, c->win, &ch);
 	class    = ch.res_class ? ch.res_class : broken;
 	instance = ch.res_name  ? ch.res_name  : broken;
-	c->ismpv = !strcmp(class, "mpv") || !strcmp(class, "Mpv") || !strcmp(instance, "mpv");
-	if (c->ismpv)
-		c->group = XrmStringToQuark("mpv");
-	else if (!strcmp(class, "Dolphin") || !strcmp(class, "org.kde.dolphin"))
-		c->group = XrmStringToQuark("dolphin");
-	else if (ch.res_class && *ch.res_class && (strcmp(class, "tabbed") || strcmp(instance, "dwm-tabs")))
-		c->group = XrmStringToQuark(class);
+	cacheclass(c, &ch);
 	c->isark = !strcmp(class, "ark") || !strcmp(class, "Ark") || !strcmp(instance, "ark");
 
 	for (i = 0; i < LENGTH(rules); i++) {
@@ -1077,7 +1101,7 @@ drawbar(Monitor *m)
 		occ |= c->tags;
 		if (c->isurgent)
 			urg |= c->tags;
-		if (!ISTAGVISIBLE(c) || istabgroup(c))
+		if (!ISTAGVISIBLE(c) || c->tabgroup)
 			continue;
 		leader = c;
 		if (c->group) {
@@ -1491,6 +1515,8 @@ manage(Window w, XWindowAttributes *wa)
 
 	updatetitle(c);
 	if (XGetTransientForHint(dpy, w, &trans) && (t = wintoclient(trans))) {
+		c->dialog = 1;
+		refreshclass(c);
 		c->mon = t->mon;
 		c->tags = t->tags;
 	} else {
@@ -1796,13 +1822,17 @@ propertynotify(XEvent *e)
 	}
 	if ((ev->window == root) && (ev->atom == XA_WM_NAME))
 		updatestatus();
-	else if (ev->state == PropertyDelete)
+	else if (ev->atom == XA_WM_CLASS && (c = wintoclient(ev->window))) {
+		refreshclass(c);
+		drawbar(c->mon);
+	} else if (ev->state == PropertyDelete)
 		return; /* ignore */
 	else if ((c = wintoclient(ev->window))) {
 		switch(ev->atom) {
 		default: break;
 		case XA_WM_TRANSIENT_FOR:
 			 if (XGetTransientForHint(dpy, c->win, &trans) && wintoclient(trans)) {
+				 c->dialog = 1;
 				 c->group = NULLQUARK;
 				 c->alwaysfloating = c->isfloating = 1;
 				 arrange(c->mon);
@@ -3138,6 +3168,7 @@ updatewindowtype(Client *c)
 	if (state == netatom[NetWMFullscreen])
 		setfullscreen(c, 1);
 	if (wtype == netatom[NetWMWindowTypeDialog]) {
+		c->dialog = 1;
 		c->group = NULLQUARK;
 		c->alwaysfloating = c->isfloating = 1;
 	}

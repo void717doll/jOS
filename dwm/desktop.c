@@ -24,22 +24,13 @@ titleclient(Window window)
 static void
 createtitlebar(Client *c)
 {
-	XClassHint hint = {0};
-	int tabbed = 0;
 	XSetWindowAttributes attributes = {
 		.override_redirect = True,
 		.event_mask = ExposureMask|ButtonPressMask|EnterWindowMask|PointerMotionMask,
 		.background_pixel = titlescheme[0][ColBg].pixel
 	};
 
-	if (XGetClassHint(dpy, c->win, &hint)) {
-		tabbed = hint.res_class && !strcmp(hint.res_class, "tabbed");
-		if (hint.res_class)
-			XFree(hint.res_class);
-		if (hint.res_name)
-			XFree(hint.res_name);
-	}
-	if (tabbed)
+	if (c->appclass && !strcmp(XrmQuarkToString(c->appclass), "tabbed"))
 		return;
 	/* berry keeps a separate decoration window behind the application. */
 	c->titlebar = XCreateWindow(dpy, root, c->x, c->y, MAX(1, c->w), MAX(1, c->h),
@@ -126,23 +117,6 @@ toggletitles(const Arg *arg)
 		}
 }
 
-static int
-istabgroup(Client *c)
-{
-	XClassHint hint = {0};
-	int group = 0;
-
-	if (XGetClassHint(dpy, c->win, &hint)) {
-		group = hint.res_name && !strcmp(hint.res_name, "dwm-tabs")
-		     && hint.res_class && !strcmp(hint.res_class, "tabbed");
-		if (hint.res_name)
-			XFree(hint.res_name);
-		if (hint.res_class)
-			XFree(hint.res_class);
-	}
-	return group;
-}
-
 static Client *
 nextingroup(Client *c)
 {
@@ -156,14 +130,10 @@ nextingroup(Client *c)
 static void
 groupmenu(Client *c)
 {
-	int n = 0;
-	Client *p = c;
-	do {
-		n++;
-		p = nextingroup(p);
-	} while (p != c);
-
+	int n = c->groupcount;
 	char **args = ecalloc(n + 5, sizeof *args);
+	char (*ids)[32] = ecalloc(n, sizeof *ids);
+	Client *p = c;
 	char monitor[16];
 	snprintf(monitor, sizeof monitor, "%d", c->mon->num);
 	args[0] = "dwm-window-menu";
@@ -171,13 +141,14 @@ groupmenu(Client *c)
 	args[2] = "--group";
 	args[3] = c->grouplabel;
 	for (int i = 0; i < n; i++) {
-		args[i + 4] = ecalloc(32, 1);
-		snprintf(args[i + 4], 32, "%lu", p->win);
+		snprintf(ids[i], sizeof ids[i], "%lu", p->win);
+		args[i + 4] = ids[i];
 		p = nextingroup(p);
+		if (p == c)
+			break;
 	}
 	spawn(&(Arg){.v = args});
-	for (int i = 0; i < n; i++)
-		free(args[i + 4]);
+	free(ids);
 	free(args);
 }
 
@@ -205,22 +176,22 @@ grouptabs(const Arg *arg)
 
 	if (!selected || selected->isfullscreen)
 		return;
-	grouped = istabgroup(selected);
+	grouped = selected->tabgroup;
 	floating = selected->isfloating || !selected->mon->lt[selected->mon->sellt]->arrange;
 	for (next = selected->next; next; next = next->next)
 		if (ISVISIBLE(next) && (floating || !next->isfloating) && !next->isfullscreen
-		    && !(grouped && istabgroup(next)))
+		    && !(grouped && next->tabgroup))
 			break;
 	if (!next)
 		for (next = selmon->clients; next && next != selected; next = next->next)
 			if (ISVISIBLE(next) && (floating || !next->isfloating) && !next->isfullscreen
-			    && !(grouped && istabgroup(next)))
+			    && !(grouped && next->tabgroup))
 				break;
 	if (!next || next == selected)
 		return;
 	if (grouped)
 		tabmessage(selected->win, 0, next->win);
-	else if (istabgroup(next))
+	else if (next->tabgroup)
 		tabmessage(next->win, 0, selected->win);
 	else {
 		snprintf(first, sizeof first, "0x%lx", selected->win);
@@ -232,7 +203,7 @@ grouptabs(const Arg *arg)
 void
 ungrouptab(const Arg *arg)
 {
-	if (selmon->sel && istabgroup(selmon->sel))
+	if (selmon->sel && selmon->sel->tabgroup)
 		tabmessage(selmon->sel->win, 1, None);
 	else
 		resizefloating(&(Arg){.i = -50});
@@ -297,9 +268,8 @@ alttab(const Arg *arg)
 {
 	Client *c;
 	Monitor *m;
-	XClassHint selected = {0}, candidate = {0};
+	XrmQuark selected = selmon->sel ? selmon->sel->appclass : NULLQUARK;
 	XSetWindowAttributes wa = {.override_redirect = True, .event_mask = ExposureMask};
-	int sameclass;
 
 	if (tabwin)
 		return;
@@ -308,8 +278,6 @@ alttab(const Arg *arg)
 		return;
 	}
 	tabmode = abs(arg->i);
-	if (tabmode == 2 && selmon->sel)
-		XGetClassHint(dpy, selmon->sel->win, &selected);
 	for (m = mons; m; m = m->next)
 		for (c = m->stack; c; c = c->snext)
 			tabcount++;
@@ -321,25 +289,11 @@ alttab(const Arg *arg)
 		for (c = m->stack; c; c = c->snext) {
 			if (tabmode != 4 && (m != selmon || !ISTAGVISIBLE(c)))
 				continue;
-			if (tabmode == 2) {
-				XGetClassHint(dpy, c->win, &candidate);
-				sameclass = selected.res_class && candidate.res_class &&
-				            !strcmp(selected.res_class, candidate.res_class);
-				if (candidate.res_class)
-					XFree(candidate.res_class);
-				if (candidate.res_name)
-					XFree(candidate.res_name);
-				candidate = (XClassHint){0};
-				if (!sameclass)
-					continue;
-			}
+			if (tabmode == 2 && (!selected || selected != c->appclass))
+				continue;
 			tablist[tabcount++] = c->win;
 		}
 	}
-	if (selected.res_class)
-		XFree(selected.res_class);
-	if (selected.res_name)
-		XFree(selected.res_name);
 	if (!tabcount || XGrabKeyboard(dpy, root, False, GrabModeAsync,
 	                              GrabModeAsync, CurrentTime) != GrabSuccess) {
 		free(tablist);
