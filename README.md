@@ -94,6 +94,9 @@ automatic mounting are outside this port.
 | `ctrl+shift+w` | close the selected tab |
 | `super+shift+q` | close the focused window |
 
+for one second after typing, new windows leave keyboard focus alone. dialogs
+from the active window and explicit switches still work.
+
 floating windows open centered and cascade when they would hide another window.
 windows with the same app class group on each workspace. left-click to cycle,
 right-click for close all. closing the focused window raises the next visible

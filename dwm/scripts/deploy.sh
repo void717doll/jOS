@@ -95,7 +95,7 @@ if [ "$dependencies" = true ]; then
 			set -- "$@" libreoffice-gtk3 dconf-cli
 		fi
 		sudo apt-get update
-		sudo apt-get install -y "$@" git build-essential pkg-config ncurses-bin libx11-dev libxinerama-dev libxft-dev \
+		sudo apt-get install -y "$@" git build-essential pkg-config ncurses-bin libx11-dev libxi-dev libxinerama-dev libxft-dev \
 			libxcb1-dev libxcursor-dev \
 			libxrandr-dev libxext-dev libcrypt-dev perl python3 xdg-utils \
 			libfontconfig1-dev libxrender-dev bash util-linux udev udisks2 libglib2.0-bin dbus-x11 dunst picom redshift xwallpaper \
@@ -107,7 +107,7 @@ if [ "$dependencies" = true ]; then
 		;;
 	*arch*)
 		if [ "$need_rust" = true ]; then set -- rust; fi
-		sudo pacman -S --needed --noconfirm "$@" git base-devel pkgconf pacman-contrib ncurses libx11 libxinerama libxft libxrandr libxext \
+		sudo pacman -S --needed --noconfirm "$@" git base-devel pkgconf pacman-contrib ncurses libx11 libxi libxinerama libxft libxrandr libxext \
 			libxcb libxcursor \
 			libxrender libxcrypt fontconfig freetype2 perl python xdg-utils bash util-linux systemd udisks2 glib2 dbus \
 			dunst picom redshift xwallpaper xorg-xrandr xorg-xsetroot xorg-xset xorg-xinput xorg-xinit xorg-xauth xorg-xrdb xorg-server \

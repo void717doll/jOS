@@ -29,6 +29,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <time.h>
+#include <X11/extensions/XInput2.h>
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -376,6 +378,9 @@ static void (*handler[LASTEvent]) (XEvent *) = {
 };
 static Atom wmatom[WMLast], netatom[NetLast], xatom[XLast], logoutatom, hotcorneratom, netwmdesktop;
 static int running = 1;
+static int inputopcode;
+static Window typingwin;
+static struct timespec lastkey;
 static Monitor *closing;
 static XrmQuark closinggroup;
 static int refocus;
@@ -744,6 +749,18 @@ cleanupmon(Monitor *mon)
 	free(mon);
 }
 
+static int
+typing(void)
+{
+	struct timespec now;
+
+	if (!typingwin || !selmon->sel || typingwin != selmon->sel->win)
+		return 0;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return now.tv_sec == lastkey.tv_sec ||
+	       (now.tv_sec == lastkey.tv_sec + 1 && now.tv_nsec < lastkey.tv_nsec);
+}
+
 void
 clientmessage(XEvent *e)
 {
@@ -795,7 +812,7 @@ clientmessage(XEvent *e)
 			setfullscreen(c, (cme->data.l[0] == 1 /* _NET_WM_STATE_ADD    */
 					  || (cme->data.l[0] == 2 /* _NET_WM_STATE_TOGGLE */ && !c->isfullscreen)));
 	} else if (cme->message_type == netatom[NetActiveWindow]) {
-		if (cme->data.l[0] == 0 || cme->data.l[0] == 2) {
+		if (cme->data.l[0] == 2 || (cme->data.l[0] == 0 && !typing())) {
 			c->ishidden = 0;
 			c->mon->showdesktop = 0;
 			unfocus(selmon->sel, 0);
@@ -1470,6 +1487,7 @@ keypress(XEvent *e)
 	KeySym keysym;
 	XKeyEvent *ev;
 
+	typingwin = None;
 	ev = &e->xkey;
 	keysym = XKeycodeToKeysym(dpy, (KeyCode)ev->keycode, 0);
 	if (tabwin) {
@@ -1575,15 +1593,27 @@ manage(Window w, XWindowAttributes *wa)
 		c->floatw = c->w; c->floath = c->h;
 		c->floatvalid = 1;
 	}
-	if (c->isfloating || !c->mon->lt[c->mon->sellt]->arrange)
+	int background = typing() && t != selmon->sel;
+	if (!background && (c->isfloating || !c->mon->lt[c->mon->sellt]->arrange))
 		XRaiseWindow(dpy, c->win);
-	c->mon->showdesktop = 0;
+	if (!background)
+		c->mon->showdesktop = 0;
 	attach(c);
-	attachstack(c);
+	if (background && c->mon->sel) {
+		c->snext = c->mon->sel->snext;
+		c->mon->sel->snext = c;
+	} else
+		attachstack(c);
 	XChangeProperty(dpy, root, netatom[NetClientList], XA_WINDOW, 32, PropModeAppend,
 			(unsigned char *) &(c->win), 1);
 	XMoveResizeWindow(dpy, c->win, c->x + 2 * sw, c->y + titleheight(c), c->w, MAX(1, c->h - titleheight(c))); /* some windows require this */
 	setclientstate(c, NormalState);
+	if (background) {
+		seturgent(c, 1);
+		arrange(c->mon);
+		XMapWindow(dpy, c->win);
+		return;
+	}
 	if (c->mon == selmon)
 		unfocus(selmon->sel, 0);
 	c->mon->sel = c;
@@ -2134,6 +2164,15 @@ run(void)
 		if (closing && !XPending(dpy))
 			finishcloses();
 		XNextEvent(dpy, &ev);
+		/* only the event type matters. never fetch key data. */
+		if (ev.type == GenericEvent && ev.xcookie.extension == inputopcode) {
+			if (ev.xcookie.evtype == XI_RawKeyPress && selmon->sel) {
+				typingwin = selmon->sel->win;
+				clock_gettime(CLOCK_MONOTONIC, &lastkey);
+			} else if (ev.xcookie.evtype == XI_RawButtonPress)
+				typingwin = None;
+			continue;
+		}
 		if (ev.type >= LASTEvent || !handler[ev.type])
 			continue;
 		if (refocus && ev.type == FocusIn)
@@ -2498,6 +2537,15 @@ setup(void)
 		|LeaveWindowMask|StructureNotifyMask|PropertyChangeMask;
 	XChangeWindowAttributes(dpy, root, CWEventMask|CWCursor, &wa);
 	XSelectInput(dpy, root, wa.event_mask);
+	int event, error, major = 2, minor = 0;
+	if (XQueryExtension(dpy, "XInputExtension", &inputopcode, &event, &error)
+	    && XIQueryVersion(dpy, &major, &minor) == Success) {
+		unsigned char bits[XIMaskLen(XI_RawButtonPress)] = {0};
+		XIEventMask mask = {XIAllMasterDevices, sizeof bits, bits};
+		XISetMask(bits, XI_RawKeyPress);
+		XISetMask(bits, XI_RawButtonPress);
+		XISelectEvents(dpy, root, &mask, 1);
+	}
 	grabkeys();
 	focus(NULL);
 }

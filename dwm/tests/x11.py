@@ -216,8 +216,10 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 drag(left, top, dx, dy)
                 key(0xffeb, False)
 
-            def window(name, width=240, height=160, floating=False, app=None):
+            def window(name, width=240, height=160, floating=False, app=None, parent=None):
                 win = x.XCreateSimpleWindow(display, root, 10, 10, width, height, 0, 0, 0)
+                if parent:
+                    x.XSetTransientForHint(display, win, parent)
                 if floating or app:
                     app = app or 'dolphin'
                     hint = f'{app}\0{app}\0'.encode()
@@ -556,6 +558,38 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
             chord(ord('a'))
             event = C.create_string_buffer(192)
             wait_for(lambda: x.XCheckTypedWindowEvent(display, second, 2, event), 'ordinary typing was swallowed')
+            class ClientMessage(C.Structure):
+                _fields_ = [('type', I), ('serial', W), ('send_event', I), ('display', D),
+                            ('window', W), ('message_type', W), ('format', I), ('data', L * 5)]
+
+            background = window('background', floating=True)
+            wait_for(lambda: background in prop(root, '_NET_CLIENT_LIST'), 'background window missing')
+            message = ClientMessage(type=33, display=display, window=background, format=32,
+                                    message_type=x.XInternAtom(display, b'_NET_ACTIVE_WINDOW', 0))
+            x.XSendEvent(display, root, 0, 1 << 20, C.byref(message))
+            chord(ord('b'))
+            assert focused_window() == second, 'background window interrupted typing'
+            assert x.XCheckTypedWindowEvent(display, second, 2, event), 'typed key went to the wrong app'
+            message.data[0] = 2
+            x.XSendEvent(display, root, 0, 1 << 20, C.byref(message))
+            x.XFlush(display)
+            wait_for(lambda: focused_window() == background, 'explicit switch was blocked')
+            x.XDestroyWindow(display, background)
+            x.XFlush(display)
+            wait_for(lambda: focused_window() == second, 'typing window did not regain focus')
+            chord(ord('c'))
+            dialog = window('save', parent=second)
+            wait_for(lambda: focused_window() == dialog, 'active dialog was blocked')
+            x.XDestroyWindow(display, dialog)
+            x.XFlush(display)
+            wait_for(lambda: focused_window() == second, 'dialog did not restore focus')
+            chord(ord('d'))
+            time.sleep(1.1)
+            later = window('later')
+            wait_for(lambda: focused_window() == later, 'typing protection did not expire')
+            x.XDestroyWindow(display, later)
+            x.XFlush(display)
+            wait_for(lambda: focused_window() == second, 'focus did not return')
             chord(0xffeb, ord('a'))
             assert not launches.exists(), 'a meta chord opened the launcher'
             chord(0xffeb, ord(' '))
@@ -675,10 +709,6 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
             chord(0xffeb, 0xffe1, ord('-'))
             wait_for(lambda: parent_of(fourth) == root and parent_of(second) == group and parent_of(third) == group,
                      'detaching the active tab did not preserve the remaining group')
-
-            class ClientMessage(C.Structure):
-                _fields_ = [('type', I), ('serial', W), ('send_event', I), ('display', D),
-                            ('window', W), ('message_type', W), ('format', I), ('data', L * 5)]
 
             message = ClientMessage(type=33, display=display, window=group, format=32,
                                     message_type=x.XInternAtom(display, b'WM_PROTOCOLS', 0))
