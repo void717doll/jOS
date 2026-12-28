@@ -6,7 +6,10 @@ include config.mk
 SRC = drw.c dwm.c util.c
 OBJ = ${SRC:.c=.o}
 
-all: dwm
+all: dwm dwm-overview
+
+dwm-overview: overview.c drw.o util.o drw.h util.h
+	${CC} ${CFLAGS} -o $@ overview.c drw.o util.o ${LDFLAGS} -lXrender
 
 .c.o:
 	${CC} -c ${CFLAGS} $<
@@ -22,26 +25,26 @@ dwm: ${OBJ}
 	${CC} -o $@ ${OBJ} ${LDFLAGS}
 
 clean:
-	rm -f dwm ${OBJ} dwm-${VERSION}.tar.gz
+	rm -f dwm dwm-overview ${OBJ} dwm-${VERSION}.tar.gz
 
 dist: clean
 	mkdir -p dwm-${VERSION}
 	cp -R LICENSE Makefile config.def.h config.mk \
-	dwm.1 desktop.c LICENSE.berry drw.h util.h ${SRC} dwm-${VERSION}
+	dwm.1 overview.c desktop.c LICENSE.berry drw.h util.h ${SRC} dwm-${VERSION}
 	tar -cf dwm-${VERSION}.tar dwm-${VERSION}
 	gzip dwm-${VERSION}.tar
 	rm -rf dwm-${VERSION}
 
 install: all
 	mkdir -p ${DESTDIR}${PREFIX}/bin
-	cp -f dwm ${DESTDIR}${PREFIX}/bin
-	chmod 755 ${DESTDIR}${PREFIX}/bin/dwm
+	cp -f dwm dwm-overview ${DESTDIR}${PREFIX}/bin
+	chmod 755 ${DESTDIR}${PREFIX}/bin/dwm ${DESTDIR}${PREFIX}/bin/dwm-overview
 	mkdir -p ${DESTDIR}${MANPREFIX}/man1
 	sed "s/VERSION/${VERSION}/g" < dwm.1 > ${DESTDIR}${MANPREFIX}/man1/dwm.1
 	chmod 644 ${DESTDIR}${MANPREFIX}/man1/dwm.1
 
 uninstall:
-	rm -f ${DESTDIR}${PREFIX}/bin/dwm \
+	rm -f ${DESTDIR}${PREFIX}/bin/dwm ${DESTDIR}${PREFIX}/bin/dwm-overview \
 	${DESTDIR}${MANPREFIX}/man1/dwm.1
 
 check: all

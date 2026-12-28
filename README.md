@@ -83,8 +83,10 @@ automatic mounting are outside this port.
 | `super+arrow` | snap to an edge |
 | `super+shift+p` / `super+ctrl+b` | toggle window titles / status bar |
 | `alt+tab` / `alt+shift+tab` | switch windows forward / backward |
-| `super+w` or top-left corner | search windows grouped by workspace, app and title. select a group to see individual windows |
-| `ctrl+q`, middle-click or `×` in the window list | close one window or confirm closing a group |
+| `super+w`, `ctrl+f10` or top-left corner | open live previews across workspaces. click a window to switch |
+| scroll or `page up` / `page down` | browse pages of up to 12 windows |
+| `ctrl+f` in the overview | search the grouped window list, also used when no compositor is running |
+| `ctrl+q`, middle-click or `×` in either view | close one window or confirm closing a group in the list |
 | `super+1`–`9` | switch workspace |
 | `super+shift+1`–`9` | move the focused window to a workspace |
 | `super+shift+=` / `super+shift+-` | group windows in tabbed / detach a tab |

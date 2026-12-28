@@ -29,6 +29,12 @@ declare(x, 'XDefaultRootWindow', W, D)
 declare(x, 'XInternAtom', W, D, C.c_char_p, I)
 declare(x, 'XGetWindowProperty', I, D, W, W, L, L, I, W, P(W), P(I), P(W), P(W), P(D))
 declare(x, 'XCreateSimpleWindow', W, D, W, I, I, U, U, U, W, W)
+declare(x, 'XSetWindowBackground', I, D, W, W)
+declare(x, 'XClearWindow', I, D, W)
+declare(x, 'XGetImage', D, D, W, I, I, U, U, W, I)
+declare(x, 'XGetPixel', W, D, I, I)
+declare(x, 'XDestroyImage', I, D)
+declare(x, 'XGetSelectionOwner', W, D, W)
 declare(x, 'XStoreName', I, D, W, C.c_char_p)
 declare(x, 'XSetWMProtocols', I, D, W, P(W), I)
 declare(x, 'XSelectInput', I, D, W, L)
@@ -71,6 +77,7 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
     binpath = temporary / 'bin'
     binpath.mkdir()
     (binpath / 'dwm-action').symlink_to(project / 'scripts/dwm-action')
+    (binpath / 'dwm-window-menu').symlink_to(project / 'scripts/dwm-window-menu')
     launches = temporary / 'launches'
     launcher = binpath / 'dmenu_run'
     launcher.write_text('#!/bin/sh\nprintf "launch\\n" >> "$LAUNCH_LOG"\nchoice=$(printf "st\\nfirefox\\n" | dmenu "$@")\n[ -z "$choice" ] || printf "%s\\n" "$choice" >> "$CHOICE_LOG"\n')
@@ -78,7 +85,7 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
     env = dict(os.environ, PATH=f'{binpath}:{project}:{project.parent / "dmenu"}:{project.parent / "tabbed"}:/usr/bin:/bin',
                LAUNCH_LOG=str(launches), CHOICE_LOG=str(temporary / 'choices'),
                XDG_STATE_HOME=str(temporary / 'state'))
-    wm = server = None
+    wm = server = compositor = None
     display = None
     readfd, writefd = os.pipe()
     try:
@@ -215,6 +222,45 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
 
             wm = subprocess.Popen([project / 'dwm'], env=env, stdout=wmlog, stderr=wmlog)
             wait_for(lambda: prop(root, '_NET_SUPPORTING_WM_CHECK'), 'dwm startup stalled')
+            overview = project / 'dwm-overview'
+            assert subprocess.run([overview], env=env).returncode == 1, 'missing list fallback'
+            if shutil.which('picom'):
+                compositor = subprocess.Popen(['picom', '--config', '/dev/null', '--backend', 'xrender'],
+                                              env=env, stdout=wmlog, stderr=wmlog)
+                manager = x.XInternAtom(display, b'_NET_WM_CM_S0', 0)
+                wait_for(lambda: x.XGetSelectionOwner(display, manager), 'compositor startup failed')
+                sample = window('preview')
+                wait_for(lambda: focused_window() == sample, 'preview window missing')
+                chord(0xffeb, ord('2'))
+                chord(0xffeb, ord('w'))
+                wait_for(lambda: find_window(b'dwm-overview'), 'overview did not open')
+                grid = find_window(b'dwm-overview')
+
+                def pixel():
+                    image = x.XGetImage(display, grid, 512, 384, 1, 1, 0xffffffff, 2)
+                    color = x.XGetPixel(image, 0, 0)
+                    x.XDestroyImage(image)
+                    return color
+
+                for color in (0xcc3311, 0x1166cc):
+                    x.XSetWindowBackground(display, sample, color)
+                    x.XClearWindow(display, sample)
+                    x.XFlush(display)
+                    wait_for(lambda: pixel() == color, 'off-workspace thumbnail stopped updating')
+                test.XTestFakeMotionEvent(display, 0, 990, 734, 0)
+                test.XTestFakeButtonEvent(display, 1, True, 0)
+                test.XTestFakeButtonEvent(display, 1, False, 0)
+                x.XFlush(display)
+                event = C.create_string_buffer(192)
+                wait_for(lambda: x.XCheckTypedWindowEvent(display, sample, 33, event),
+                         'overview close button missed its target')
+                x.XDestroyWindow(display, sample)
+                x.XFlush(display)
+                wait_for(lambda: not find_window(b'dwm-overview'), 'empty overview stayed open')
+                chord(0xffeb, ord('1'))
+                compositor.terminate()
+                compositor.wait(timeout=3)
+                print('live off-workspace previews and close button: passed')
             first, second = window('first'), window('second')
             wait_for(lambda: len(prop(root, '_NET_CLIENT_LIST')) == 2, 'startup windows were not managed')
             wait_for(lambda: prop(root, '_NET_ACTIVE_WINDOW') == [second], 'startup focus stalled')
@@ -488,7 +534,7 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
     finally:
         if display:
             x.XCloseDisplay(display)
-        for process in (wm, server):
+        for process in (compositor, wm, server):
             if process and process.poll() is None:
                 process.terminate()
                 try:

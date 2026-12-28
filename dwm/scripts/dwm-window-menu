@@ -7,6 +7,10 @@ reset_hotcorner() {
 trap reset_hotcorner EXIT
 
 monitor=${1:-0}
+if command -v dwm-overview >/dev/null && dwm-overview "$monitor"; then
+	exit 0
+fi
+
 windows=$(wmctrl -l -x -G | awk '
 NF >= 8 && $1 ~ /^0x[[:xdigit:]]+$/ {
 	title = $0

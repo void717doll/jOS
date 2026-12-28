@@ -1,6 +1,7 @@
 *.o
 /config.h
 /dwm
+/dwm-overview
 *.tar.gz
 *.orig
 *.rej
