@@ -84,6 +84,7 @@ check: all
 	python3 tests/bluetooth.py
 	python3 tests/vpn.py
 	python3 tests/mount.py
+	python3 tests/audio.py
 
 check-x11: all
 	$(MAKE) -C ../dmenu

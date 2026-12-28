@@ -21,6 +21,7 @@ why dwm? idk. lol.
 - **status bar** — wi-fi, bluetooth, weather, updates, battery history and power
   profiles. click the bell for history, middle-click for do not disturb.
 - **power saver** — kicks in at 20% on battery. plug in to restore the previous profile.
+- **audio** — a popup and different sounds for connecting and disconnecting audio devices. do not disturb silences both.
 - **extras** — shared themes for dwm, st and dmenu, clipboard history,
   screenshots, recording, usb audio switching, automatic mounting and slock.
 

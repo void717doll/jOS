@@ -80,6 +80,7 @@ esac
 ''')
     script(bindir / 'dwm-background', 'printf "background\\n" >> "$TRACE"\n')
     script(bindir / 'dwm-status', 'printf "status %s\\n" "$*" >> "$TRACE"\n')
+    script(bindir / 'dwm-audio-notify', 'exit 0\n')
     script(bindir / 'dwm-mount', 'printf "mount helper started\\n" >> "$TRACE"\n')
     subprocess.run([bindir / 'dwm-session'], env=env, check=True, timeout=5)
     lines = trace.read_text().splitlines()

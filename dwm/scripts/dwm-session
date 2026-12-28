@@ -245,6 +245,7 @@ if [ ! -x /usr/local/bin/dwm-slock ] || [ ! -u /usr/local/bin/dwm-slock ]; then
 fi
 start xss-lock -- "$bindir/dwm-action" lock
 start dwm-status
+start dwm-audio-notify
 start dwm-mount
 status=0
 wait "$wm" || status=$?

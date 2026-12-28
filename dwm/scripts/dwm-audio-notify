@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+import html
+import json
+import os
+import signal
+import subprocess
+import time
+from pathlib import Path
+
+
+def devices():
+    data = subprocess.check_output(['pactl', '-f', 'json', 'list', 'cards'], timeout=2)
+    connected = {}
+    for card in json.loads(data):
+        name = card['name']
+        props = card['properties']
+        description = props.get('device.description') or name
+        if name.startswith('bluez_card.'):
+            connected[name] = description
+        elif props.get('device.bus') == 'usb' or name.startswith('alsa_card.usb-'):
+            connected[name] = (props.get('alsa.long_card_name') or description).split(' at usb-')[0]
+        else:
+            for port, info in (card.get('ports') or {}).items():
+                if info['availability'] != 'available':
+                    continue
+                if info['type'] in ('Headphones', 'Headset', 'Mic', 'Line', 'HDMI'):
+                    connected[name, port] = info['description']
+    return connected
+
+
+def notify(names, added):
+    if not names:
+        return
+    paused = subprocess.check_output(['dunstctl', 'is-paused'], timeout=2)
+    if paused.strip() == b'true':
+        return
+    action = 'connected' if added else 'disconnected'
+    sound = 'device-added.oga' if added else 'device-removed.oga'
+    path = Path('/usr/share/sounds/freedesktop/stereo') / sound
+    subprocess.run(['dunstify', '-a', 'dwm-audio', '-u', 'low', '-t', '2500',
+                    '--', f'audio {action}', html.escape(', '.join(names))], timeout=2)
+    if path.is_file():
+        subprocess.run(['paplay', '--volume=32768', str(path)], timeout=3)
+
+
+def watch():
+    monitor = subprocess.Popen(['pactl', 'subscribe'], stdout=subprocess.PIPE)
+    try:
+        previous = devices()
+        for event in monitor.stdout:
+            if b' on card #' not in event:
+                continue
+            # let the jack, microphone and default route settle together.
+            time.sleep(0.3)
+            current = devices()
+            notify([previous[key] for key in previous if key not in current], False)
+            notify([current[key] for key in current if key not in previous], True)
+            previous = current
+    finally:
+        monitor.terminate()
+        monitor.wait()
+
+
+def stop(signum, frame):
+    raise SystemExit
+
+
+if __name__ == '__main__':
+    os.environ['LC_ALL'] = 'C'
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGHUP, stop)
+    while True:
+        try:
+            watch()
+        except (OSError, subprocess.SubprocessError, ValueError) as error:
+            print(f'dwm: audio notifications: {error}', flush=True)
+        time.sleep(3)
