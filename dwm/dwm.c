@@ -97,6 +97,8 @@ typedef struct {
 } Button;
 
 typedef struct Monitor Monitor;
+enum { Ungrouped, Dolphin, Mpv, GroupCount };
+static const char *groupnames[] = { "", "dolphin", "mpv" };
 typedef struct Client Client;
 struct Client {
 	char name[256];
@@ -111,7 +113,9 @@ struct Client {
 	int ishidden, snapmode, savedfloating;
 	int savedx, savedy, savedw, savedh;
 	int floatx, floaty, floatw, floath, floatvalid, alwaysfloating, ismpv, isark;
-	int titlex, titlew;
+	int titlex, titlew, group;
+	char grouplabel[32];
+	const char *barlabel;
 	unsigned int tags;
 	int isfixed, isfloating, isurgent, neverfocus, oldstate, isfullscreen;
 	Client *next;
@@ -406,6 +410,10 @@ applyrules(Client *c)
 	class    = ch.res_class ? ch.res_class : broken;
 	instance = ch.res_name  ? ch.res_name  : broken;
 	c->ismpv = !strcmp(class, "mpv") || !strcmp(class, "Mpv") || !strcmp(instance, "mpv");
+	if (c->ismpv)
+		c->group = Mpv;
+	else if (!strcmp(class, "dolphin") || !strcmp(class, "Dolphin") || !strcmp(class, "org.kde.dolphin"))
+		c->group = Dolphin;
 	c->isark = !strcmp(class, "ark") || !strcmp(class, "Ark") || !strcmp(instance, "ark");
 
 	for (i = 0; i < LENGTH(rules); i++) {
@@ -605,6 +613,14 @@ buttonpress(XEvent *e)
 			click = ClkWinTitle;
 			for (c = selmon->clients; c; c = c->next)
 				if (c->titlew > 0 && ev->x >= c->titlex && ev->x < c->titlex + c->titlew) {
+					if (c->group && c->barlabel != c->name) {
+						if (ev->button == Button3) {
+							groupmenu(c);
+							return;
+						}
+						if (ev->button == Button1 && c == selmon->sel)
+							c = nextingroup(c);
+					}
 					c->ishidden = 0;
 					selmon->showdesktop = 0;
 					setclientstate(c, NormalState);
@@ -1041,7 +1057,8 @@ drawbar(Monitor *m)
 	int boxs = drw->fonts->h / 9;
 	int boxw = drw->fonts->h / 6 + 2;
 	unsigned int i, occ = 0, urg = 0, n = 0;
-	Client *c;
+	Client *c, *leaders[GroupCount] = {0};
+	int counts[GroupCount] = {0};
 
 	for (c = m->clients; c; c = c->next)
 		c->titlew = 0;
@@ -1055,11 +1072,27 @@ drawbar(Monitor *m)
 	}
 
 	for (c = m->clients; c; c = c->next) {
-		if (ISTAGVISIBLE(c) && !istabgroup(c))
-			n++;
+		c->barlabel = NULL;
+		if (ISTAGVISIBLE(c) && !istabgroup(c)) {
+			if (!c->group) {
+				c->barlabel = c->name;
+				n++;
+			} else {
+				counts[c->group]++;
+				if (!leaders[c->group] || c == m->sel)
+					leaders[c->group] = c;
+			}
+		}
 		occ |= c->tags;
 		if (c->isurgent)
 			urg |= c->tags;
+	}
+	for (int i = 1; i < GroupCount; i++) {
+		if (!(c = leaders[i]))
+			continue;
+		n++;
+		snprintf(c->grouplabel, sizeof c->grouplabel, "%s (%d)", groupnames[i], counts[i]);
+		c->barlabel = counts[i] > 1 ? c->grouplabel : c->name;
 	}
 	x = 0;
 	for (i = 0; i < LENGTH(tags); i++) {
@@ -1078,14 +1111,14 @@ drawbar(Monitor *m)
 
 	if ((w = m->ww - tw - stw - x) > bh) {
 		if (n > 0) {
-			tw = m->sel ? TEXTW(m->sel->name) + lrpad : 0;
+			tw = m->sel && m->sel->barlabel ? TEXTW(m->sel->barlabel) + lrpad : 0;
 			mw = m->sel ? ((tw >= w || n == 1) ? 0 : (w - tw) / (n - 1)) : w / n;
 
 			i = 0;
 			for (c = m->clients; c; c = c->next) {
-				if (!ISTAGVISIBLE(c) || istabgroup(c) || c == m->sel)
+				if (!c->barlabel || c == m->sel)
 					continue;
-				tw = TEXTW(c->name);
+				tw = TEXTW(c->barlabel);
 				if (tw < mw)
 					ew += (mw - tw);
 				else
@@ -1095,15 +1128,15 @@ drawbar(Monitor *m)
 				mw += ew / i;
 
 			for (c = m->clients; c; c = c->next) {
-				if (!ISTAGVISIBLE(c) || istabgroup(c))
+				if (!c->barlabel)
 					continue;
-				tw = MAX(0, MIN(w, MIN(m->sel == c ? w : mw, (int)TEXTW(c->name))));
+				tw = MAX(0, MIN(w, MIN(m->sel == c ? w : mw, (int)TEXTW(c->barlabel))));
 				c->titlex = x;
 				c->titlew = tw;
 
 				drw_setscheme(drw, scheme[m == selmon && m->sel == c ? SchemeSel : SchemeNorm]);
 				if (tw > lrpad / 2)
-					drw_text(drw, x, 0, tw, bh, lrpad / 2, c->name, c->ishidden);
+					drw_text(drw, x, 0, tw, bh, lrpad / 2, c->barlabel, c->ishidden);
 				if (c->isfloating && tw > boxs + boxw)
 					drw_rect(drw, x + boxs, boxs, boxw, boxw, c->isfixed, 0);
 				x += tw;
@@ -2643,6 +2676,12 @@ unmanage(Client *c, int destroyed)
 	int wasfloating = c->isfloating || !m->lt[m->sellt]->arrange;
 	XWindowChanges wc;
 
+	Client *next = NULL;
+	if (m == selmon && m->sel == c && c->group)
+		for (next = m->stack; next; next = next->snext)
+			if (next != c && next->group == c->group && ISVISIBLE(next))
+				break;
+
 	endalttab(0);
 
 	dismisspopups(c->win);
@@ -2665,9 +2704,9 @@ unmanage(Client *c, int destroyed)
 		XUngrabServer(dpy);
 	}
 	free(c);
-	focus(NULL);
+	focus(next);
 	updateclientlist();
-	m->preservestack = wasfloating;
+	m->preservestack = wasfloating && !next;
 	arrange(m);
 	m->preservestack = 0;
 }

@@ -143,6 +143,44 @@ istabgroup(Client *c)
 	return group;
 }
 
+static Client *
+nextingroup(Client *c)
+{
+	Client *next = c;
+	do {
+		next = next->next ? next->next : c->mon->clients;
+	} while (next != c && (next->group != c->group || !ISTAGVISIBLE(next)));
+	return next;
+}
+
+static void
+groupmenu(Client *c)
+{
+	int n = 0;
+	Client *p = c;
+	do {
+		n++;
+		p = nextingroup(p);
+	} while (p != c);
+
+	char **args = ecalloc(n + 5, sizeof *args);
+	char monitor[16];
+	snprintf(monitor, sizeof monitor, "%d", c->mon->num);
+	args[0] = "dwm-window-menu";
+	args[1] = monitor;
+	args[2] = "--group";
+	args[3] = c->grouplabel;
+	for (int i = 0; i < n; i++) {
+		args[i + 4] = ecalloc(32, 1);
+		snprintf(args[i + 4], 32, "%lu", p->win);
+		p = nextingroup(p);
+	}
+	spawn(&(Arg){.v = args});
+	for (int i = 0; i < n; i++)
+		free(args[i + 4]);
+	free(args);
+}
+
 static void
 tabmessage(Window container, int detach, Window client)
 {

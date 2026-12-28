@@ -7,6 +7,13 @@ reset_hotcorner() {
 trap reset_hotcorner EXIT
 
 monitor=${1:-0}
+if [ "${2:-}" = --group ]; then
+	choice=$(printf 'cancel\nclose all\n' | dmenu -m "$monitor" -l 2 -p "$3") || exit 0
+	shift 3
+	[ "$choice" != 'close all' ] || dwm -close "$@"
+	exit 0
+fi
+
 if command -v dwm-overview >/dev/null && dwm-overview "$monitor"; then
 	exit 0
 fi
