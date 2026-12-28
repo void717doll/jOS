@@ -111,10 +111,12 @@ updatestrip(void)
 	memset(strip, 0, sizeof strip);
 	for (int i = 0; i < total; i++) {
 		Preview *p = &windows[i];
-		if (p->win && p->tag && !strip[p->tag]) {
-			strip[p->tag] = p;
+		if (!p->win || !p->tag)
+			continue;
+		if (!strip[p->tag])
 			n++;
-		}
+		if (!strip[p->tag] || p->source)
+			strip[p->tag] = p;
 	}
 	if (!strip[workspace])
 		workspace = 0;
@@ -208,8 +210,6 @@ snapshot(Preview *p)
 static void
 thumbnail(Preview *p, int x, int y, int w, int h)
 {
-	if (!p->source)
-		snapshot(p);
 	double scale = MAX((double)p->w / (w - 2), (double)p->h / (h - 2));
 	int pw = MAX(1, p->w / scale), ph = MAX(1, p->h / scale);
 	XTransform transform = {{{XDoubleToFixed(scale), 0, 0},
@@ -247,7 +247,10 @@ drawstrip(void)
 		Clr *scheme = workspace == i ? selected : normal;
 		drw_setscheme(drw, scheme);
 		drw_rect(drw, x, padding, tilew, tileh, 1, 1);
-		thumbnail(strip[i], x, padding, tilew, tileh);
+		if (strip[i]->source)
+			thumbnail(strip[i], x, padding, tilew, tileh);
+		else
+			drw_text(drw, x, padding, tilew, tileh / 2, padding / 2, strip[i]->app, 0);
 		int size = MIN(bh, tileh);
 		drw_text(drw, x, padding + tileh - size, size, size, padding / 2, number, 0);
 		XSetForeground(dpy, drw->gc, scheme[ColFg].pixel);
@@ -268,8 +271,13 @@ drawpreview(Preview *p, int focused, int full)
 	drw_text(drw, x + (w - labelw) / 2, y + h, labelw, titlebarheight, padding, p->label, 0);
 	XSetForeground(dpy, drw->gc, scheme[ColBorder].pixel);
 	XDrawRectangle(dpy, drw->drawable, drw->gc, x, p->y, w - 1, h - 1);
-	if (full)
+	if (full) {
+		if (!p->source)
+			snapshot(p);
+		if (p->tag && !strip[p->tag]->source)
+			strip[p->tag] = p;
 		thumbnail(p, x, y, w, h);
+	}
 	drw_text(drw, x + w - titlebarheight, y, titlebarheight, titlebarheight,
 	         (titlebarheight - drw_fontset_getwidth(drw, "×")) / 2, "×", 0);
 }
@@ -356,7 +364,6 @@ draw(int full, int previous)
 			XCopyArea(dpy, wallpaper, drw->drawable, drw->gc, originx, originy, width, height, 0, 0);
 			XRenderFillRectangle(dpy, PictOpOver, buffer, &shade, 0, 0, width, height);
 		}
-		drawstrip();
 		drw_setscheme(drw, selected);
 		drw_text(drw, searchx, searchy, searchwidth, bh, padding,
 		         *query ? query : searching ? "search…" : "search windows", 0);
@@ -385,8 +392,10 @@ draw(int full, int previous)
 		if (!full)
 			drw_map(drw, overlay, p->x, p->y, p->width, p->height);
 	}
-	if (full)
+	if (full) {
+		drawstrip();
 		drw_map(drw, overlay, 0, 0, width, height);
+	}
 }
 
 static int

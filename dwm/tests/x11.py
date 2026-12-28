@@ -356,6 +356,35 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                          'workspace filter failed')
                 chord(0xff1b)
                 wait_for(lambda: not find_window(b'dwm-overview'), 'workspace filter stuck')
+                chord(0xffeb, ord('1'))
+                extra = [window(f'extra{i}', floating=True) for i in range(11)]
+                wait_for(lambda: focused_window() == extra[-1], 'second page missing')
+                # move the second workspace to the end of the client list.
+                x.XDestroyWindow(display, other)
+                chord(0xffeb, ord('2'))
+                other = window('offpage', app='Editor')
+                wait_for(lambda: focused_window() == other, 'offpage window missing')
+                x.XSetWindowBackground(display, other, 0x118822)
+                x.XClearWindow(display, other)
+                chord(0xffeb, ord('w'))
+                wait_for(lambda: find_window(b'dwm-overview'), 'paged overview missing')
+                grid = find_window(b'dwm-overview')
+                wait_for(lambda: pixel(512, 100) == 0x315579, 'paged overview not ready')
+                assert pixel(580, 45) != 0x118822, 'strip captured an unseen window'
+                x.XSetWindowBackground(display, other, 0x339977)
+                x.XClearWindow(display, other)
+                chord(ord('o'))
+                chord(ord('f'))
+                wait_for(lambda: pixel() == 0x339977 and pixel(580, 45) == 0x339977,
+                         'workspace strip did not reuse the first visible snapshot')
+                chord(0xff1b)
+                chord(0xff1b)
+                wait_for(lambda: not find_window(b'dwm-overview'), 'paged overview stayed open')
+                for win in extra:
+                    x.XDestroyWindow(display, win)
+                x.XFlush(display)
+                wait_for(lambda: len(prop(root, '_NET_CLIENT_LIST')) == 3, 'stale batch client list')
+                assert focused_window() == other, 'background closes changed focus'
                 x.XDestroyWindow(display, other)
                 chord(0xffeb, ord('1'))
                 x.XDestroyWindow(display, wide)

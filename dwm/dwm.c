@@ -118,6 +118,7 @@ struct Client {
 	const char *barlabel;
 	unsigned int tags;
 	int isfixed, isfloating, isurgent, neverfocus, oldstate, isfullscreen;
+	Client *groupnext;
 	Client *next;
 	Client *snext;
 	Monitor *mon;
@@ -303,6 +304,7 @@ static void togglefloating(const Arg *arg);
 static void toggletag(const Arg *arg);
 static void toggleview(const Arg *arg);
 static void unfocus(Client *c, int setfocus);
+static void finishcloses(void);
 static void unmanage(Client *c, int destroyed);
 static void unmapnotify(XEvent *e);
 static void updatebarpos(Monitor *m);
@@ -373,6 +375,9 @@ static void (*handler[LASTEvent]) (XEvent *) = {
 };
 static Atom wmatom[WMLast], netatom[NetLast], xatom[XLast], logoutatom, hotcorneratom, netwmdesktop;
 static int running = 1;
+static Monitor *closing;
+static XrmQuark closinggroup;
+static int refocus;
 static Cur *cursor[CurLast];
 static Cursor edgecursors[8];
 static const int resizeedges[] = {EdgeLeft, EdgeRight, EdgeTop, EdgeBottom,
@@ -696,6 +701,8 @@ cleanup(void)
 	for (m = mons; m; m = m->next)
 		while (m->stack)
 			unmanage(m->stack, 0);
+	if (closing)
+		finishcloses();
 	XUngrabKey(dpy, AnyKey, AnyModifier, root);
 	cleanupsystray();
 	while (mons)
@@ -1082,7 +1089,7 @@ drawbar(Monitor *m)
 	int boxs = drw->fonts->h / 9;
 	int boxw = drw->fonts->h / 6 + 2;
 	unsigned int i, occ = 0, urg = 0, n = 0;
-	Client *c, *leader;
+	Client *c, *leader, *groups[64] = {0};
 
 	for (c = m->clients; c; c = c->next) {
 		c->titlew = c->groupcount = 0;
@@ -1105,12 +1112,15 @@ drawbar(Monitor *m)
 			continue;
 		leader = c;
 		if (c->group) {
-			if (m->sel && m->sel->group == c->group)
-				leader = m->sel;
-			else
-				for (leader = m->clients; leader != c; leader = leader->next)
-					if (leader->group == c->group && leader->groupcount)
-						break;
+			unsigned int slot = c->group % LENGTH(groups);
+			for (leader = groups[slot]; leader; leader = leader->groupnext)
+				if (leader->group == c->group)
+					break;
+			if (!leader) {
+				leader = m->sel && m->sel->group == c->group ? m->sel : c;
+				leader->groupnext = groups[slot];
+				groups[slot] = leader;
+			}
 		}
 		if (++leader->groupcount == 1) {
 			leader->barlabel = leader->name;
@@ -2088,15 +2098,47 @@ restack(Monitor *m)
 	while (XCheckMaskEvent(dpy, EnterWindowMask, &ev));
 }
 
+static void
+finishcloses(void)
+{
+	Monitor *m = closing;
+	Client *next = NULL;
+
+	if (refocus) {
+		if (closinggroup)
+			for (next = m->stack; next; next = next->snext)
+				if (next->group == closinggroup && ISVISIBLE(next))
+					break;
+		focus(next);
+		if (next)
+			m->preservestack = 0;
+	}
+	updateclientlist();
+	arrange(m);
+	m->preservestack = 0;
+	closing = NULL;
+	refocus = 0;
+}
+
 void
 run(void)
 {
 	XEvent ev;
-	/* main event loop */
+
 	XSync(dpy, False);
-	while (running && !XNextEvent(dpy, &ev))
-		if (handler[ev.type])
-			handler[ev.type](&ev); /* call handler */
+	while (running) {
+		/* finish a burst before blocking or dispatching unrelated work. */
+		if (closing && !XPending(dpy))
+			finishcloses();
+		XNextEvent(dpy, &ev);
+		if (ev.type >= LASTEvent || !handler[ev.type])
+			continue;
+		if (refocus && ev.type == FocusIn)
+			continue;
+		if (closing && ev.type != UnmapNotify && ev.type != DestroyNotify && ev.type != Expose)
+			finishcloses();
+		handler[ev.type](&ev);
+	}
 }
 
 void
@@ -2710,15 +2752,18 @@ void
 unmanage(Client *c, int destroyed)
 {
 	Monitor *m = c->mon;
-	int wasfloating = c->isfloating || !m->lt[m->sellt]->arrange;
 	XWindowChanges wc;
 
-	Client *next = NULL;
-	if (m == selmon && m->sel == c && c->group)
-		for (next = m->stack; next; next = next->snext)
-			if (next != c && next->group == c->group && ISVISIBLE(next))
-				break;
-
+	if (closing && closing != m)
+		finishcloses();
+	closing = m;
+	if (!refocus) {
+		m->preservestack = c->isfloating || !m->lt[m->sellt]->arrange;
+		if (m == selmon && m->sel == c) {
+			refocus = 1;
+			closinggroup = c->group;
+		}
+	}
 	endalttab(0);
 
 	dismisspopups(c->win);
@@ -2741,11 +2786,6 @@ unmanage(Client *c, int destroyed)
 		XUngrabServer(dpy);
 	}
 	free(c);
-	focus(next);
-	updateclientlist();
-	m->preservestack = wasfloating && !next;
-	arrange(m);
-	m->preservestack = 0;
 }
 
 void
@@ -2851,15 +2891,22 @@ updateclientdesktop(Client *c)
 void
 updateclientlist(void)
 {
-	Client *c;
-	Monitor *m;
-
-	XDeleteProperty(dpy, root, netatom[NetClientList]);
-	for (m = mons; m; m = m->next)
-		for (c = m->clients; c; c = c->next)
-			XChangeProperty(dpy, root, netatom[NetClientList],
-					XA_WINDOW, 32, PropModeAppend,
-					(unsigned char *) &(c->win), 1);
+	int n = 0;
+	for (Monitor *m = mons; m; m = m->next)
+		for (Client *c = m->clients; c; c = c->next)
+			n++;
+	if (!n) {
+		XDeleteProperty(dpy, root, netatom[NetClientList]);
+		return;
+	}
+	Window *list = ecalloc(n, sizeof *list);
+	n = 0;
+	for (Monitor *m = mons; m; m = m->next)
+		for (Client *c = m->clients; c; c = c->next)
+			list[n++] = c->win;
+	XChangeProperty(dpy, root, netatom[NetClientList], XA_WINDOW, 32,
+	                PropModeReplace, (unsigned char *)list, n);
+	free(list);
 }
 
 int
