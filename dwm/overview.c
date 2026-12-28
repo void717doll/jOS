@@ -33,6 +33,7 @@ static Atom clients, title, desktop, active, protocols, deletewin;
 static int searchy, searchx, searchwidth, bh, padding, searching;
 static char query[128];
 static Drw *drw;
+static Fnt *numbers;
 static Picture buffer;
 static Pixmap wallpaper;
 static int originx, originy;
@@ -251,8 +252,12 @@ drawstrip(void)
 			thumbnail(strip[i], x, padding, tilew, tileh);
 		else
 			drw_text(drw, x, padding, tilew, tileh / 2, padding / 2, strip[i]->app, 0);
-		int size = MIN(bh, tileh);
-		drw_text(drw, x, padding + tileh - size, size, size, padding / 2, number, 0);
+		Fnt *regular = drw->fonts;
+		drw_setfontset(drw, numbers);
+		int size = MIN((int)numbers->h + 4, MIN(tilew, tileh));
+		int digit = drw_fontset_getwidth(drw, number);
+		drw_text(drw, x, padding + tileh - size, size, size, MAX(0, (size - digit) / 2), number, 0);
+		drw_setfontset(drw, regular);
 		XSetForeground(dpy, drw->gc, scheme[ColFg].pixel);
 		XDrawRectangle(dpy, drw->drawable, drw->gc, x, padding, tilew - 1, tileh - 1);
 		x += tilew + padding;
@@ -377,11 +382,19 @@ draw(int full, int previous)
 	if (full || previous != current) {
 		snprintf(position, sizeof position, "%d/%d",
 		         count ? current + 1 : 0, count);
-		int w = MIN(width, 12 * padding);
+		Fnt *regular = drw->fonts;
+		drw_setfontset(drw, numbers);
+		char longest[32];
+		snprintf(longest, sizeof longest, "%d/%d", count, count);
+		int w = drw_fontset_getwidth(drw, longest) + padding;
+		int h = numbers->h + 4;
+		int x = width - w - padding, y = height - h - padding;
+		int inset = (w - drw_fontset_getwidth(drw, position)) / 2;
 		drw_setscheme(drw, normal);
-		drw_text(drw, width - w, height - bh, w, bh, padding, position, 0);
+		drw_text(drw, x, y, w, h, inset, position, 0);
+		drw_setfontset(drw, regular);
 		if (!full)
-			drw_map(drw, overlay, width - w, height - bh, w, bh);
+			drw_map(drw, overlay, x, y, w, h);
 	}
 	for (int i = first; i < MIN(count, first + Page); i++) {
 		Preview *p = items[i];
@@ -620,7 +633,9 @@ main(int argc, char **argv)
 	                        InputOutput, CopyFromParent, CWOverrideRedirect | CWEventMask, &attrs);
 	XClassHint hint = {"dwm-overview", "dwm-overview"};
 	drw = drw_create(dpy, screen, root, width, height);
-	if (!drw_fontset_create(drw, fonts, LENGTH(fonts)))
+	const char *numberfonts[] = { "monospace:size=10:weight=regular" };
+	numbers = drw_fontset_create(drw, numberfonts, LENGTH(numberfonts));
+	if (!numbers || !drw_fontset_create(drw, fonts, LENGTH(fonts)))
 		return 1;
 	padding = drw->fonts->h / 2;
 	bh = drw->fonts->h + 3 + padding;
@@ -662,6 +677,7 @@ main(int argc, char **argv)
 	free(windows);
 	drw_scm_free(drw, normal, 3);
 	drw_scm_free(drw, selected, 3);
+	drw_fontset_free(numbers);
 	drw_free(drw);
 	XCloseDisplay(dpy);
 	return result;
