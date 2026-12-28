@@ -1,62 +1,63 @@
 # jOS
 
-an x11 desktop built around dwm. switch between cherry tiling and berry
-floating with `super+shift+t` and `super+shift+f`.
+i mained kde. i didn’t want 75% of the features, but no other desktop felt
+quite right. so i made dwm do the parts i missed.
+
+why dwm? idk. lol.
+
+## what’s in it
+
+- **overview** — hit the top-left hot corner, type to search, or click a workspace
+  to filter. close windows straight from their previews. thumbnails stay frozen
+  while videos keep playing.
+- **taskbar groups** — open 44 dolphin windows and you get one entry. click to
+  cycle, right-click to close them all on that workspace. close one and the
+  next dolphin window comes forward.
+- **tabs** — put windows from different apps in the same frame with tabbed.
+- **titlebars in dwm** — drag floating windows by the titlebar, resize from the
+  edges, or hide the titlebars. switch between cherry tiling and berry floating.
+- **focus and restart** — keep typing when a new window opens. restart dwm
+  without losing open apps, workspaces or window positions.
+- **status bar** — wi-fi, bluetooth, weather, updates, battery history and power
+  profiles. click the bell for history, middle-click for do not disturb.
+- **power saver** — kicks in at 20% on battery. plug in to restore the previous profile.
+- **extras** — shared themes for dwm, st and dmenu, clipboard history,
+  screenshots, recording, usb audio switching, automatic mounting and slock.
 
 ## install
 
-from the repo root on debian, ubuntu, or arch, run as your regular user.
-the installer uses sudo for system changes.
+on debian, ubuntu or arch, run these from the repo root as your regular user.
 
 ```sh
 ./deploy.sh
 startx
 ```
 
-the first run installs dependencies, fonts, and the screen locker. it writes
-`~/.xinitrc` only if the file is missing or empty. with a custom `~/.xinitrc`,
-start jOS from a tty with `startx "$HOME/.local/bin/dwm-session"`.
+jOS installs under `~/.local` and uses sudo for system changes. setup installs
+dependencies, fonts and [capture tools](https://github.com/void717doll/bin),
+fetches [wallpapers](https://github.com/dharmx/walls) and sets mpv as the
+default for supported media and images. it leaves a nonempty `~/.xinitrc` alone.
+with a custom one, run `startx "$HOME/.local/bin/dwm-session"` from a tty.
 
-| command | purpose |
+| command | action |
 | --- | --- |
 | `./deploy.sh` | install or update |
 | `./deploy.sh setup` | repeat first-time setup |
 | `./deploy.sh --session` | add jOS to the login screen |
-| `./deploy.sh --media` | update mpv file associations and dolphin’s application menu |
-| `./deploy.sh --help` | list install and staging options |
-
-### what deploy changes on linux
-
-- installs under `~/.local` unless you set `PREFIX`.
-- clones or updates [bin](https://github.com/void717doll/bin) in `~/bin`
-  and runs `sudo make install` for capture tools in `/usr/local/bin`.
-- clones [walls](https://github.com/dharmx/walls) if `~/Pictures/walls` is missing.
-- sets mpv as the default for supported audio, video, and image files in
-  `~/.config/mimeapps.list`.
-- installs a [wireplumber rule](dwm/60-jos-usb-audio.conf) that prefers usb
-  audio outputs over built-in speakers. microphone selection stays unchanged.
+| `./deploy.sh --media` | refresh file associations and dolphin’s app menu |
+| `./deploy.sh --help` | show all options |
 
 ### openbsd
 
 install the compiler and x11 sets, then run `./deploy.sh` as your desktop
-user. the first run uses `doas pkg_add` for gmake, wmctrl, liberation fonts
-and dbus. log in through [xenodm](https://man.openbsd.org/xenodm).
-if needed, enable it for the next boot with `doas rcctl enable xenodm`.
+user. setup uses `doas pkg_add`. log in through xenodm. if you already have
+a custom `~/.xsession`, end it with `exec "$HOME/.local/bin/dwm-session"`.
 
-the installer creates `~/.xsession` when missing or empty. for a custom
-session, end it with `exec "$HOME/.local/bin/dwm-session"`. use
-`./deploy.sh --session` to repeat the login setup.
+the openbsd port includes dwm, st, dmenu, tabbed, themes and the window list.
+desktop menus, notifications, capture tools, media integration and automount
+are linux-only.
 
-dwm, st, dmenu, tabbed, themes and the window menu are available.
-[sndioctl](https://man.openbsd.org/sndioctl) handles audio keys,
-xbacklight controls supported displays and [apm](https://man.openbsd.org/apm)
-supplies battery status. `super+l` locks with xlock. [xidle](https://man.openbsd.org/xidle)
-locks after ten minutes. `super+n` shows interface details.
-
-linux-specific menus, notifications, capture tools, media integration and
-automatic mounting are outside this port.
-
-## shortcuts
+## keybinds
 
 `super` is the windows key. see [config.def.h](dwm/config.def.h) for all bindings.
 
@@ -82,76 +83,30 @@ automatic mounting are outside this port.
 | `super+ctrl+space` | toggle floating for the focused window |
 | `super+shift+c` | center a floating window |
 | `super+arrow` | swap neighboring tiles or snap a floating window to an edge |
-| `super+shift+p` / `super+ctrl+b` | toggle window titles / status bar |
+| `super+alt+arrow` | focus a neighboring window |
+| `super+page down` / `super+shift+page down` | minimize / restore |
+| `super+shift+p` / `super+ctrl+b` | toggle titlebars / status bar |
 | `alt+tab` / `alt+shift+tab` | switch windows forward / backward |
-| `super+w`, `ctrl+f10` or top-left corner | show window snapshots across workspaces. click a window to switch |
+| `super+w`, `ctrl+f10` or top-left corner | open the overview |
 | scroll or `page up` / `page down` | browse pages of up to 12 windows |
 | type or press `ctrl+f` in the overview | filter by title, app or workspace. `esc` clears search |
 | `ctrl+q`, middle-click or `×` in either view | close one window or confirm closing a group in the list |
 | `super+1`–`9` | switch workspace |
 | `super+shift+1`–`9` | move the focused window to a workspace |
-| `super+shift+=` / `super+shift+-` | group windows in tabbed / detach a tab |
+| `super+shift+=` / `super+shift+-` | group windows into tabs / detach a tab |
 | `ctrl+tab` / `ctrl+shift+tab` | next / previous tab |
 | `ctrl+shift+w` | close the selected tab |
 | `super+shift+q` | close the focused window |
 
-for one second after typing, new windows leave keyboard focus alone. dialogs
-from the active window and explicit switches still work.
-
-floating windows open centered and cascade when they would hide another window.
-windows with the same app class group on each workspace. left-click to cycle,
-right-click for close all. closing the focused window raises the next visible
-window in its group.
-
-click a workspace preview to filter windows. click it again to show all workspaces.
-the overview freezes thumbnails until you reopen it. media keeps playing.
-right-click anywhere in the overview to dismiss it.
-without a compositor, the grouped window list opens instead.
-
-weather and package checks start automatically. click the weather icon for the forecast or the arrow for updates.
-click the bell for notification history. middle-click to toggle do not disturb.
-clipboard history and nextcloud sync start at login.
-
-## power
-
-at 20% or below on battery, jOS switches to power saver. plugging in restores
-the previous profile. automatic changes leave brightness alone.
-
-click the battery to choose a profile. power saver sets brightness to 35%,
-balanced to 60%, and performance to 85%. right-click for the last 24 hours
-of battery readings. click the lightbulb to keep the screen awake.
-
-## appearance
-
-jOS loads `~/.Xresources` on login and falls back to `~/.Xdefaults`.
-dwm, st, and dmenu share these defaults. use a program prefix for overrides.
-
-```text
-*.font: monospace:size=12
-*.foreground: #cccccc
-*.background: #222222
-dmenu.selbackground: #666666
-dwm.selbordercolor: #666666
-dwm.titlebackground: #222222
-```
-
-run `xrdb -merge ~/.Xresources` to reload dwm colors. open new terminals and
-menus to see changes there. restart dwm for font changes.
-
-`dwm-themes` remembers your palette. choose `xresources` to use your own file.
-palettes come from [iTerm2 Color Schemes](https://github.com/mbadolato/iTerm2-Color-Schemes/tree/master/windowsterminal),
-[Solarized](https://github.com/altercation/solarized/blob/master/xresources/solarized),
-and [Rosé Pine](https://github.com/rose-pine/kitty/blob/main/dist/rose-pine.conf).
-
 ## credits
 
-- dwm, dmenu, st, tabbed, and slock: suckless and their contributors.
-- berry floating movement and frames by joshua ervin ([license](dwm/LICENSE.berry)).
-- dwm: alttab (viliamkovac1223), brightlight (elbachir-one), fancybar,
-  colorfly, i3 master toggle, [fullgaps](https://dwm.suckless.org/patches/fullgaps/),
-  and [systray](https://dwm.suckless.org/patches/systray/) (jan christoph
-  ebersbach and contributors).
-- dmenu: priority and bumbers by miles alan.
-- st: xresources, alpha, anysize, blinking cursor, desktopentry, scrollback,
-  autocomplete, clickurl, and drag-and-drop.
-- slock: [auto-timeout](https://tools.suckless.org/slock/patches/auto-timeout/).
+[suckless](https://suckless.org/) and the patch authors behind dwm, st, dmenu,
+tabbed and slock. thanks to viliamkovac1223 for alttab, elbachir-one for
+brightlight, jan christoph ebersbach and contributors for systray, and miles
+alan for priority and bumbers. floating windows and frames come from joshua ervin’s
+[berry](dwm/LICENSE.berry). palettes come from
+[iterm2 color schemes](https://github.com/mbadolato/iTerm2-Color-Schemes/tree/master/windowsterminal),
+[solarized](https://github.com/altercation/solarized/blob/master/xresources/solarized)
+and [rosé pine](https://github.com/rose-pine/kitty/blob/main/dist/rose-pine.conf).
+
+yeah i used ai, cry about it.
