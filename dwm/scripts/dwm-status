@@ -327,9 +327,47 @@ check_battery() (
 	done
 )
 
+volume_output() {
+	local sink
+	sink=$(timeout 1 pactl get-default-sink 2>/dev/null) || return 1
+	[[ -n $sink ]] || return 1
+	timeout 1 pactl list sinks 2>/dev/null | awk -v sink="$sink" '
+		$1 == "Name:" { selected = ($2 == sink) }
+		!selected { next }
+		$1 == "Volume:" && match($0, /[0-9]+%/) { level = substr($0, RSTART, RLENGTH - 1) }
+		$1 == "Mute:" { mute = $2 }
+		$1 == "Description:" { sub(/^[[:space:]]*Description: /, ""); name = $0 }
+		$1 == "alsa.long_card_name" && / at usb-/ {
+			sub(/^[^"]*"/, "")
+			sub(/ at usb-.*/, "")
+			usb = $0
+		}
+		$1 == "Active" && $2 == "Port:" { port = $3 }
+		END {
+			if (level == "" || mute == "") exit 1
+			if (sink ~ /^bluez/) output = name
+			else if (port ~ /headphones/) output = "headphones"
+			else if (port ~ /speaker/) output = "speakers"
+			else if (usb != "") output = usb
+			else output = name
+			print level, mute, output
+		}'
+}
+
 notify() {
+	local output=
 	case "$1" in
-	volume) audio sink @DEFAULT_SINK@; label=volume; value=$volume; text=$audio_text ;;
+	volume)
+		label=volume
+		if read -r value mute output < <(volume_output); then
+			text=$value%
+			[[ $mute != yes ]] || text=muted
+		else
+			audio sink @DEFAULT_SINK@
+			value=$volume
+			text=$audio_text
+		fi
+		;;
 	microphone) audio source @DEFAULT_SOURCE@; label=microphone; value=$volume; text=$audio_text ;;
 	brightness) brightness; label=brightness; value=$light; text=$light_text ;;
 	*) return 1 ;;
@@ -341,7 +379,7 @@ notify() {
 	[ "$value" -le 100 ] || value=100
 	if command -v dunstify >/dev/null 2>&1; then
 		timeout 2 dunstify -a dwm -u low -t 1500 -c "$category" \
-			-h "string:x-dunst-stack-tag:dwm-$label" -h "int:value:$value" "$label: $text"
+			-h "string:x-dunst-stack-tag:dwm-$label" -h "int:value:$value" "${output:-$label}: $text"
 	fi
 }
 

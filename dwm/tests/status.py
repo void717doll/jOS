@@ -60,6 +60,29 @@ printf 'Controller 00:11:22:33:44:55\nPowered: %s\n' "${BLUETOOTH_STATE:-$(cat "
 printf '10/05/2026 09:07 PM\n'
 ''')
     script(bindir / 'pactl', '''case "$1" in
+get-default-sink) echo "${SINK:-}" ;;
+list) cat <<EOF
+Sink #1
+    Name: built-in
+    Description: Built-in Audio Analog Stereo
+    Volume: front-left: 32768 / 50% / -18.06 dB
+    Mute: ${MUTE:-no}
+    Active Port: ${PORT:-analog-output-speaker}
+Sink #2
+    Name: usb
+    Description: USB Audio
+    Volume: mono: 13107 / 20% / -41.94 dB
+    Mute: no
+    alsa.long_card_name = "Yichip USB-Audio-1.0 at usb-0000:00:14.0-4, full speed"
+    Active Port: analog-output
+Sink #3
+    Name: bluez_output.headset
+    Description: My Headset
+    Volume: mono: 19661 / 30% / -31.37 dB
+    Mute: no
+    Active Port: headphone-output
+EOF
+;;
 get-sink-volume|get-source-volume) printf 'Volume: front-left: 32768 / %s%% / -18.06 dB, front-right: 32768 / %s%% / -18.06 dB\n' "${VOLUME:-50}" "${VOLUME:-50}";;
 get-sink-mute|get-source-mute) printf 'Mute: %s\n' "${MUTE:-no}";;
 esac
@@ -180,6 +203,17 @@ esac
         assert f'int:value:{value}' in args and args[-1] == label
         assert args[args.index('-t') + 1] == '1500'
         assert '10/05/2026 09:07 pm' in Path(str(trace) + '.bar').read_text()
+    for sink, port, label in [
+        ('built-in', 'analog-output-speaker', 'speakers: 50%'),
+        ('built-in', 'analog-output-headphones', 'headphones: 50%'),
+        ('usb', '', 'Yichip USB-Audio-1.0: 20%'),
+        ('bluez_output.headset', '', 'My Headset: 30%'),
+    ]:
+        run('--notify', 'volume', SINK=sink, PORT=port)
+        args = trace.read_text().splitlines()
+        assert args[-1] == label and 'string:x-dunst-stack-tag:dwm-volume' in args
+    run('--notify', 'volume', SINK='built-in', PORT='analog-output-headphones', MUTE='yes')
+    assert trace.read_text().splitlines()[-2:] == ['int:value:0', 'headphones: muted']
     run('--notify', 'volume', MUTE='yes')
     assert trace.read_text().splitlines()[-2:] == ['int:value:0', 'volume: muted']
     assert 'control.muted' in trace.read_text().splitlines()
