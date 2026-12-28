@@ -103,7 +103,7 @@ if [ "$dependencies" = true ]; then
 			network-manager bluez lxpolkit iputils-ping \
 			pipewire pipewire-pulse pipewire-alsa wireplumber power-profiles-daemon \
 			pulseaudio-utils sound-theme-freedesktop brightnessctl copyq xss-lock flameshot ffmpeg slop xclip wmctrl curl unicode-data \
-			vim dolphin kde-style-breeze xdg-desktop-portal-gtk gimp mpv nextcloud-desktop gnome-keyring libpam-gnome-keyring
+			vim dolphin qt5-gtk-platformtheme qt6-gtk-platformtheme kde-style-breeze xdg-desktop-portal-gtk gimp mpv nextcloud-desktop gnome-keyring libpam-gnome-keyring
 		;;
 	*arch*)
 		if [ "$need_rust" = true ]; then set -- rust; fi
