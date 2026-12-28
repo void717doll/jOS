@@ -104,7 +104,7 @@ the overview freezes thumbnails until you reopen it. media keeps playing.
 right-click anywhere in the overview to dismiss it.
 without a compositor, the grouped window list opens instead.
 
-click the weather or update icon to start its checks for this session.
+weather and package checks start automatically. click the weather icon for the forecast or the arrow for updates.
 clipboard history and nextcloud sync start at login.
 
 ## power

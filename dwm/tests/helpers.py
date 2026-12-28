@@ -99,8 +99,7 @@ printf '64 bytes from 192.0.2.1: icmp_seq=1 ttl=64 time=43.1 ms\n'
         assert weather(response) == ' n/a'
     assert weather('+72°F|Sunny', WEATHER_FAIL='yes') == ' n/a'
     script(bindir / 'st', 'printf "%s\\n" "$@" > "$TRACE.st"\n')
-    subprocess.run([project / 'scripts' / 'dwm-weather', '--forecast'], env=dict(env, DWM_KEEP_AWAKE=str(root / 'awake')), check=True)
-    assert (root / 'awake.weather').exists()
+    subprocess.run([project / 'scripts' / 'dwm-weather', '--forecast'], env=env, check=True)
     assert Path(str(trace) + '.st').read_text().splitlines() == [
         '-c', 'dwm-weather', '-t', 'weather', '-g', '54x20', '-e',
         sys.executable, str(project / 'scripts' / 'dwm-weather'), '--show-forecast']
