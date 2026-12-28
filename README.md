@@ -80,7 +80,7 @@ automatic mounting are outside this port.
 | `super+shift+t` / `super+shift+f` | tile / float windows |
 | `super+ctrl+space` | toggle floating for the focused window |
 | `super+shift+c` | center a floating window |
-| `super+arrow` | snap to an edge |
+| `super+arrow` | swap neighboring tiles or snap a floating window to an edge |
 | `super+shift+p` / `super+ctrl+b` | toggle window titles / status bar |
 | `alt+tab` / `alt+shift+tab` | switch windows forward / backward |
 | `super+w`, `ctrl+f10` or top-left corner | show window snapshots across workspaces. click a window to switch |

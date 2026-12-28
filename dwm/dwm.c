@@ -216,6 +216,7 @@ static void minimize(const Arg *arg);
 static void restore(const Arg *arg);
 static void showdesktop(const Arg *arg);
 static void focusdirection(const Arg *arg);
+static void movedirection(const Arg *arg);
 static void movedesktop(const Arg *arg);
 static void fullscreen(const Arg *arg);
 static void applyrules(Client *c);

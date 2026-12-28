@@ -432,6 +432,31 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
             wait_for(lambda: prop(root, '_NET_ACTIVE_WINDOW') == [second], 'startup focus stalled')
             wait_for(lambda: prop(second, '_NET_FRAME_EXTENTS') == [1, 1, 33, 1],
                      'ordinary window has no berry frame')
+            chord(0xffeb, 0xffe3, ord('t'))
+            wait_for(lambda: geometry(second)[0] < geometry(first)[0], 'tile layout missing')
+            left, right = geometry(second), geometry(first)
+            chord(0xffeb, 0xff53)
+            wait_for(lambda: geometry(second) == right and geometry(first) == left,
+                     'super+right did not swap tiles')
+            chord(0xffeb, 0xff53)
+            assert geometry(second) == right and focused_window() == second
+            chord(0xffeb, 0xff51)
+            wait_for(lambda: geometry(second) == left and geometry(first) == right,
+                     'super+left did not restore tiles')
+            third = window('third')
+            wait_for(lambda: focused_window() == third, 'third tile missing')
+            chord(0xffeb, 0xff53)
+            wait_for(lambda: geometry(third)[0] > geometry(second)[0], 'stack swap failed')
+            top, bottom = geometry(third), geometry(first)
+            chord(0xffeb, 0xff54)
+            wait_for(lambda: geometry(third) == bottom and geometry(first) == top,
+                     'super+down did not swap tiles')
+            chord(0xffeb, 0xff52)
+            wait_for(lambda: geometry(third) == top and geometry(first) == bottom,
+                     'super+up did not restore tiles')
+            x.XDestroyWindow(display, third)
+            x.XFlush(display)
+            wait_for(lambda: focused_window() == second, 'focus lost after tile swap')
             for button in (0, 1, 2):
                 picker = subprocess.Popen(['dmenu', '-l', '1', '-close'], env=env,
                                           stdin=subprocess.PIPE, stdout=subprocess.PIPE)

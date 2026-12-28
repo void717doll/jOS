@@ -905,8 +905,8 @@ showdesktop(const Arg *arg)
 	arrange(selmon);
 }
 
-void
-focusdirection(const Arg *arg)
+static Client *
+directionalclient(const Arg *arg, int tiled)
 {
 	Client *c, *best = NULL, *selected = selmon->sel;
 	Monitor *m;
@@ -914,11 +914,23 @@ focusdirection(const Arg *arg)
 	int dx, dy, forward, sideways;
 
 	if (!selected)
-		return;
+		return NULL;
 	for (m = mons; m; m = m->next) {
+		if (tiled && m != selmon)
+			continue;
 		for (c = m->clients; c; c = c->next) {
 			if (c == selected || !ISVISIBLE(c))
 				continue;
+			if (tiled) {
+				if (c->isfloating)
+					continue;
+				/* only swap tiles that overlap on the perpendicular axis. */
+				if (arg->i <= 2) {
+					if (c->y >= selected->y + HEIGHT(selected) || selected->y >= c->y + HEIGHT(c))
+						continue;
+				} else if (c->x >= selected->x + WIDTH(selected) || selected->x >= c->x + WIDTH(c))
+					continue;
+			}
 			dx = c->x + c->w / 2 - selected->x - selected->w / 2;
 			dy = c->y + c->h / 2 - selected->y - selected->h / 2;
 			forward = arg->i == 1 ? -dx : arg->i == 2 ? dx : arg->i == 3 ? -dy : dy;
@@ -932,6 +944,41 @@ focusdirection(const Arg *arg)
 			}
 		}
 	}
+	return best;
+}
+
+void
+movedirection(const Arg *arg)
+{
+	Client *c = selmon->sel, *other, **a, **b, *next;
+	float weight;
+
+	if (!c || c->isfullscreen)
+		return;
+	if (c->isfloating || !selmon->lt[selmon->sellt]->arrange) {
+		snapwindow(arg);
+		return;
+	}
+	if (!(other = directionalclient(arg, 1)))
+		return;
+
+	for (a = &selmon->clients; *a != c; a = &(*a)->next);
+	for (b = &selmon->clients; *b != other; b = &(*b)->next);
+	*a = other;
+	*b = c;
+	next = c->next;
+	c->next = other->next;
+	other->next = next;
+	weight = c->tileweight;
+	c->tileweight = other->tileweight;
+	other->tileweight = weight;
+	arrange(selmon);
+}
+
+void
+focusdirection(const Arg *arg)
+{
+	Client *best = directionalclient(arg, 0);
 	if (best) {
 		focus(best);
 		restack(selmon);
