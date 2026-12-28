@@ -95,6 +95,7 @@ automatic mounting are outside this port.
 | `super+shift+q` | close the focused window |
 
 floating windows open centered and cascade when they would hide another window.
+click a workspace preview to filter windows. click it again to show all workspaces.
 the overview freezes thumbnails until you reopen it. media keeps playing.
 right-click anywhere in the overview to dismiss it.
 without a compositor, the grouped window list opens instead.

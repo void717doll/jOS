@@ -31,6 +31,8 @@ declare(x, 'XGetWindowProperty', I, D, W, W, L, L, I, W, P(W), P(I), P(W), P(W),
 declare(x, 'XCreateSimpleWindow', W, D, W, I, I, U, U, U, W, W)
 declare(x, 'XSetWindowBackground', I, D, W, W)
 declare(x, 'XClearWindow', I, D, W)
+declare(x, 'XCreatePixmap', W, D, W, U, U, U)
+declare(x, 'XFillRectangle', I, D, W, D, I, I, U, U)
 declare(x, 'XCreateGC', D, D, W, W, D)
 declare(x, 'XSetForeground', I, D, D, W)
 declare(x, 'XDrawPoint', I, D, W, D, I, I)
@@ -240,6 +242,13 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 resources = b'dwm.seltitlebackground: #315579\n'
                 resource_atom = x.XInternAtom(display, b'RESOURCE_MANAGER', 0)
                 x.XChangeProperty(display, root, resource_atom, 31, 8, 0, resources, len(resources))
+                wallpaper = W(x.XCreatePixmap(display, root, 1024, 768, 24))
+                gc = x.XCreateGC(display, wallpaper, 0, None)
+                x.XSetForeground(display, gc, 0xffffff)
+                x.XFillRectangle(display, wallpaper, gc, 0, 0, 1024, 768)
+                x.XFreeGC(display, gc)
+                x.XChangeProperty(display, root, x.XInternAtom(display, b'_XROOTPMAP_ID', 0),
+                                  20, 32, 0, C.byref(wallpaper), 1)
                 sample = window('preview')
                 wait_for(lambda: focused_window() == sample, 'preview window missing')
                 x.XSetWindowBackground(display, sample, 0xcc3311)
@@ -255,15 +264,17 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                     x.XDestroyImage(image)
                     return color
 
-                wait_for(lambda: pixel(512, 20) == 0x315579, 'overview ignored the dwm title color')
+                wait_for(lambda: pixel(512, 100) == 0x315579, 'overview ignored the dwm title color')
                 wait_for(lambda: pixel() == 0xcc3311, 'off-workspace snapshot missing')
+                assert pixel(10, 384) == 0x666666, 'wallpaper was not dimmed'
+                assert pixel(512, 45) == 0xcc3311, 'workspace thumbnail missing'
                 x.XSetWindowBackground(display, sample, 0x1166cc)
                 x.XClearWindow(display, sample)
                 x.XFlush(display)
                 time.sleep(0.2)
                 assert pixel() == 0xcc3311, 'video frame changed while overview was open'
                 right = max(xpos for xpos in range(512, 1024, 4) if pixel(xpos, 384) == 0xcc3311)
-                top = min(ypos for ypos in range(0, 384, 4) if pixel(512, ypos) == 0xcc3311)
+                top = min(ypos for ypos in range(125, 384, 4) if pixel(512, ypos) == 0xcc3311)
                 assert right < 950 and top > 80, "preview looks fullscreen"
                 test.XTestFakeMotionEvent(display, 0, right - 12, top + 12, 0)
                 test.XTestFakeButtonEvent(display, 1, True, 0)
@@ -321,7 +332,7 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                          'typing and enter did not activate a match')
                 chord(0xffeb, ord('w'))
                 wait_for(lambda: find_window(b'dwm-overview'), 'overview did not reopen for mouse search')
-                test.XTestFakeMotionEvent(display, 0, 512, 24, 0)
+                test.XTestFakeMotionEvent(display, 0, 512, 100, 0)
                 for button in (1, 3):
                     test.XTestFakeButtonEvent(display, button, True, 0)
                     test.XTestFakeButtonEvent(display, button, False, 0)
@@ -330,6 +341,22 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                     if button == 1:
                         assert find_window(b'dwm-overview') and not menu_visible()
                 wait_for(lambda: not find_window(b'dwm-overview'), 'right click did not dismiss search')
+                chord(0xffeb, ord('2'))
+                other = window('other')
+                wait_for(lambda: focused_window() == other, 'second workspace missing')
+                chord(0xffeb, ord('w'))
+                wait_for(lambda: find_window(b'dwm-overview'), 'workspace overview missing')
+                grid = find_window(b'dwm-overview')
+                test.XTestFakeMotionEvent(display, 0, 450, 45, 0)
+                test.XTestFakeButtonEvent(display, 1, True, 0)
+                test.XTestFakeButtonEvent(display, 1, False, 0)
+                x.XFlush(display)
+                wait_for(lambda: pixel(670, 384) == 0x882244 and pixel(850, 384) == 0x224488,
+                         'workspace filter failed')
+                chord(0xff1b)
+                wait_for(lambda: not find_window(b'dwm-overview'), 'workspace filter stuck')
+                x.XDestroyWindow(display, other)
+                chord(0xffeb, ord('1'))
                 x.XDestroyWindow(display, wide)
                 x.XDestroyWindow(display, tall)
                 x.XChangeProperty(display, root, resource_atom, 31, 8, 0, b'', 0)

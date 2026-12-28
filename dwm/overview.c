@@ -22,7 +22,7 @@ typedef struct {
 	Picture source;
 	XRenderPictFormat *format;
 	char app[128];
-	int w, h;
+	int w, h, tag;
 	int x, y, width, height;
 	char label[512];
 } Preview;
@@ -30,10 +30,14 @@ typedef struct {
 static Display *dpy;
 static Window root, overlay;
 static Atom clients, title, desktop, active, protocols, deletewin;
-static int searchx, searchwidth, bh, padding, searching;
+static int searchy, searchx, searchwidth, bh, padding, searching;
 static char query[128];
 static Drw *drw;
 static Picture buffer;
+static Pixmap wallpaper;
+static int originx, originy;
+static Preview *strip[10];
+static int workspace, stripx, tilew, tileh;
 static Clr *normal, *selected;
 static Preview *windows, **items;
 static int total;
@@ -71,7 +75,8 @@ setlabel(Preview *p)
 	if (!name)
 		XFetchName(dpy, p->win, &name);
 	unsigned long *tag = (unsigned long *)property(p->win, desktop, 32, &len);
-	snprintf(p->label, sizeof p->label, "%lu   %s", tag && *tag < 99 ? *tag + 1 : 0,
+	p->tag = tag && *tag < LENGTH(strip) - 1 ? *tag + 1 : 0;
+	snprintf(p->label, sizeof p->label, "%d   %s", p->tag,
 	         name ? name : "untitled");
 	XFree(name);
 	XFree(tag);
@@ -93,10 +98,31 @@ filter(void)
 	count = 0;
 	for (int i = 0; i < total; i++) {
 		Preview *p = &windows[i];
-		if (p->win && (matches(p->label) || matches(p->app)))
+		if (p->win && (!workspace || workspace == p->tag) && (matches(p->label) || matches(p->app)))
 			items[count++] = p;
 	}
 	current = MAX(0, MIN(current, count - 1));
+}
+
+static void
+updatestrip(void)
+{
+	int n = 0;
+	memset(strip, 0, sizeof strip);
+	for (int i = 0; i < total; i++) {
+		Preview *p = &windows[i];
+		if (p->win && p->tag && !strip[p->tag]) {
+			strip[p->tag] = p;
+			n++;
+		}
+	}
+	if (!strip[workspace])
+		workspace = 0;
+	tileh = MIN(height / 11, 90);
+	searchy = tileh + 2 * padding;
+	tilew = MIN(tileh * 16 / 9, width / MAX(n, 1) - padding);
+	stripx = (width - n * (tilew + padding) + padding) / 2;
+	filter();
 }
 
 static int
@@ -122,7 +148,7 @@ loadwindows(void)
 		/* release the keyboard for new windows, including save prompts. */
 		if (!remaining || remaining != n)
 			return 0;
-		filter();
+		updatestrip();
 		return 1;
 	}
 
@@ -151,7 +177,7 @@ loadwindows(void)
 		total++;
 	}
 	XFree(list);
-	filter();
+	updatestrip();
 	return total;
 }
 
@@ -180,17 +206,61 @@ snapshot(Preview *p)
 }
 
 static void
-drawpreview(Preview *p, int focused, int full)
+thumbnail(Preview *p, int x, int y, int w, int h)
 {
 	if (!p->source)
 		snapshot(p);
-	int w = p->width, h = p->height - titlebarheight;
-	int x = p->x, y = p->y;
 	double scale = MAX((double)p->w / (w - 2), (double)p->h / (h - 2));
 	int pw = MAX(1, p->w / scale), ph = MAX(1, p->h / scale);
 	XTransform transform = {{{XDoubleToFixed(scale), 0, 0},
 	                         {0, XDoubleToFixed(scale), 0},
 	                         {0, 0, XDoubleToFixed(1)}}};
+	XRenderSetPictureTransform(dpy, p->source, &transform);
+	XRenderComposite(dpy, PictOpOver, p->source, None, buffer, 0, 0, 0, 0,
+	                 x + (w - pw) / 2, y + (h - ph) / 2, pw, ph);
+}
+
+static int
+workspaceat(int x, int y)
+{
+	if (y < padding || y >= padding + tileh)
+		return 0;
+	int left = stripx;
+	for (int i = 1; i < LENGTH(strip); i++) {
+		if (!strip[i])
+			continue;
+		if (x >= left && x < left + tilew)
+			return i;
+		left += tilew + padding;
+	}
+	return 0;
+}
+
+static void
+drawstrip(void)
+{
+	int x = stripx;
+	for (int i = 1; i < LENGTH(strip); i++) {
+		if (!strip[i])
+			continue;
+		char number[] = { '0' + i, 0 };
+		Clr *scheme = workspace == i ? selected : normal;
+		drw_setscheme(drw, scheme);
+		drw_rect(drw, x, padding, tilew, tileh, 1, 1);
+		thumbnail(strip[i], x, padding, tilew, tileh);
+		int size = MIN(bh, tileh);
+		drw_text(drw, x, padding + tileh - size, size, size, padding / 2, number, 0);
+		XSetForeground(dpy, drw->gc, scheme[ColFg].pixel);
+		XDrawRectangle(dpy, drw->drawable, drw->gc, x, padding, tilew - 1, tileh - 1);
+		x += tilew + padding;
+	}
+}
+
+static void
+drawpreview(Preview *p, int focused, int full)
+{
+	int w = p->width, h = p->height - titlebarheight;
+	int x = p->x, y = p->y;
 	Clr *scheme = focused ? selected : normal;
 
 	drw_setscheme(drw, scheme);
@@ -198,11 +268,8 @@ drawpreview(Preview *p, int focused, int full)
 	drw_text(drw, x + (w - labelw) / 2, y + h, labelw, titlebarheight, padding, p->label, 0);
 	XSetForeground(dpy, drw->gc, scheme[ColBorder].pixel);
 	XDrawRectangle(dpy, drw->drawable, drw->gc, x, p->y, w - 1, h - 1);
-	if (full) {
-		XRenderSetPictureTransform(dpy, p->source, &transform);
-		XRenderComposite(dpy, PictOpOver, p->source, None, buffer, 0, 0, 0, 0,
-		                 x + (w - pw) / 2, y + (h - ph) / 2, pw, ph);
-	}
+	if (full)
+		thumbnail(p, x, y, w, h);
 	drw_text(drw, x + w - titlebarheight, y, titlebarheight, titlebarheight,
 	         (titlebarheight - drw_fontset_getwidth(drw, "×")) / 2, "×", 0);
 }
@@ -216,7 +283,8 @@ arrangegrid(int cols, int apply)
 	int rows = (visible + cols - 1) / cols;
 	int margin = width / 12;
 	int gap = MIN(4 * gappx, height / 32);
-	int cellh = (height - 3 * bh - height / 20) / rows;
+	int top = searchy + bh + padding;
+	int cellh = (height - top - bh) / rows;
 	int imageh = cellh - gap - titlebarheight - 2;
 	double area = 0;
 
@@ -248,7 +316,7 @@ arrangegrid(int cols, int apply)
 				p->width = MAX(minimum, (int)(scale * p->w) + 2);
 				p->height = MAX(1, (int)(scale * p->h)) + 2 + titlebarheight;
 				p->x = x + (w - p->width) / 2;
-				p->y = 3 * bh + row * cellh + (cellh - p->height) / 2;
+				p->y = top + row * cellh + (cellh - p->height) / 2;
 			}
 			space -= w;
 			x += w + gap;
@@ -283,8 +351,14 @@ draw(int full, int previous)
 	drw_setscheme(drw, normal);
 	if (full) {
 		drw_rect(drw, 0, 0, width, height, 1, 1);
+		if (wallpaper) {
+			XRenderColor shade = {0, 0, 0, 0x9999};
+			XCopyArea(dpy, wallpaper, drw->drawable, drw->gc, originx, originy, width, height, 0, 0);
+			XRenderFillRectangle(dpy, PictOpOver, buffer, &shade, 0, 0, width, height);
+		}
+		drawstrip();
 		drw_setscheme(drw, selected);
-		drw_text(drw, searchx, padding, searchwidth, bh, padding,
+		drw_text(drw, searchx, searchy, searchwidth, bh, padding,
 		         *query ? query : searching ? "search…" : "search windows", 0);
 		if (!count) {
 			drw_setscheme(drw, normal);
@@ -296,11 +370,11 @@ draw(int full, int previous)
 	if (full || previous != current) {
 		snprintf(position, sizeof position, "%d/%d",
 		         count ? current + 1 : 0, count);
-		int inset = MAX(0, (width - (int)drw_fontset_getwidth(drw, position)) / 2);
+		int w = MIN(width, 12 * padding);
 		drw_setscheme(drw, normal);
-		drw_text(drw, 0, padding + bh, width, bh, inset, position, 0);
+		drw_text(drw, width - w, height - bh, w, bh, padding, position, 0);
 		if (!full)
-			drw_map(drw, overlay, 0, padding + bh, width, bh);
+			drw_map(drw, overlay, width - w, height - bh, w, bh);
 	}
 	for (int i = first; i < MIN(count, first + Page); i++) {
 		Preview *p = items[i];
@@ -449,7 +523,17 @@ run(void)
 				int y = e.type == MotionNotify ? e.xmotion.y : e.xbutton.y;
 				int button = e.type == ButtonPress ? e.xbutton.button : 0;
 				int index = previewat(x, y);
-				if (button == Button1 && y >= padding && y < padding + bh &&
+				int tag = workspaceat(x, y);
+				if (button == Button1 && tag) {
+					workspace = workspace == tag ? 0 : tag;
+					current = 0;
+					filter();
+					if (!layout())
+						return 1;
+					redraw = 1;
+					continue;
+				}
+				if (button == Button1 && y >= searchy && y < searchy + bh &&
 				    x >= searchx && x < searchx + searchwidth) {
 					searching = redraw = 1;
 					continue;
@@ -509,6 +593,13 @@ main(int argc, char **argv)
 		}
 		XFree(screens);
 	}
+	originx = x;
+	originy = y;
+	unsigned long len;
+	Pixmap *pixmap = (Pixmap *)property(root, XInternAtom(dpy, "_XROOTPMAP_ID", False), 32, &len);
+	if (pixmap)
+		wallpaper = *pixmap;
+	XFree(pixmap);
 	clients = XInternAtom(dpy, "_NET_CLIENT_LIST", False);
 	active = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False);
 	desktop = XInternAtom(dpy, "_NET_WM_DESKTOP", False);
