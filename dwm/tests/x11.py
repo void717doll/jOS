@@ -235,6 +235,20 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
 
             wm = subprocess.Popen([project / 'dwm'], env=env, stdout=wmlog, stderr=wmlog)
             wait_for(lambda: prop(root, '_NET_SUPPORTING_WM_CHECK'), 'dwm startup stalled')
+            class ClientMessage(C.Structure):
+                _fields_ = [('type', I), ('serial', W), ('send_event', I), ('display', D),
+                            ('window', W), ('message_type', W), ('format', I), ('data', L * 5)]
+
+            def restart():
+                check = prop(root, '_NET_SUPPORTING_WM_CHECK')[0]
+                name = x.XInternAtom(display, b'_NET_WM_NAME', 0)
+                utf8 = x.XInternAtom(display, b'UTF8_STRING', 0)
+                x.XChangeProperty(display, check, name, utf8, 8, 0, b'old', 3)
+                chord(0xffeb, 0xffe3, ord('r'))
+                wait_for(lambda: prop(prop(root, '_NET_SUPPORTING_WM_CHECK')[0], '_NET_WM_NAME') == b'dwm',
+                         'dwm did not restart')
+                assert wm.poll() is None, 'restart ended the session'
+
             overview = project / 'dwm-overview'
             assert subprocess.run([overview], env=env).returncode == 1, 'missing list fallback'
             if shutil.which('picom'):
@@ -437,6 +451,44 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
             chord(0xffeb, 0xffe3, ord('t'))
             wait_for(lambda: geometry(second)[0] < geometry(first)[0], 'tile layout missing')
             left, right = geometry(second), geometry(first)
+            chord(0xffeb, ord('3'))
+            tray_atom = x.XInternAtom(display, b'_NET_SYSTEM_TRAY_S0', 0)
+            tray = x.XGetSelectionOwner(display, tray_atom)
+            icon = x.XCreateSimpleWindow(display, root, 0, 0, 16, 16, 0, 0, 0)
+            embed = x.XInternAtom(display, b'_XEMBED_INFO', 0)
+            x.XChangeProperty(display, icon, embed, embed, 32, 0, (W * 2)(0, 1), 2)
+            dock = ClientMessage(type=33, display=display, window=tray, format=32,
+                                 message_type=x.XInternAtom(display, b'_NET_SYSTEM_TRAY_OPCODE', 0))
+            dock.data[2] = icon
+            x.XSendEvent(display, tray, 0, 0, C.byref(dock))
+            x.XFlush(display)
+            wait_for(lambda: parent_of(icon) == tray, 'tray icon missing')
+            hidden = window('hidden')
+            wait_for(lambda: focused_window() == hidden, 'minimize target missing')
+            chord(0xffeb, 0xff56)
+            wait_for(lambda: geometry(hidden)[0] < 0, 'minimize failed')
+            floating = window('floating', floating=True)
+            wait_for(lambda: focused_window() == floating, 'floating window missing')
+            chord(0xffeb, 0xff53)
+            snapped = geometry(floating)
+            for _ in range(2):
+                restart()
+                wait_for(lambda: prop(root, '_NET_ACTIVE_WINDOW') == [floating] and focused_window() == floating,
+                         'restart lost active workspace')
+            assert parent_of(icon) == x.XGetSelectionOwner(display, tray_atom) != root
+            assert icon not in prop(root, '_NET_CLIENT_LIST'), 'tray icon became an app window'
+            assert geometry(hidden)[0] < 0 and prop(hidden, 'WM_STATE')[0] == 3
+            x.XDestroyWindow(display, icon)
+            x.XDestroyWindow(display, hidden)
+            assert geometry(floating) == snapped, 'restart moved the floating window'
+            assert prop(floating, '_NET_WM_DESKTOP') == [2]
+            assert prop(first, '_NET_WM_DESKTOP') == [0] and geometry(first)[0] < 0
+            chord(0xffeb, 0xff53)
+            assert geometry(floating) != snapped, 'restart lost snap restore geometry'
+            x.XDestroyWindow(display, floating)
+            chord(0xffeb, ord('1'))
+            wait_for(lambda: focused_window() == second, 'restart lost focus history')
+            assert geometry(second) == left and geometry(first) == right, 'restart reordered tiles'
             chord(0xffeb, 0xff53)
             wait_for(lambda: geometry(second) == right and geometry(first) == left,
                      'super+right did not swap tiles')
@@ -558,10 +610,6 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
             chord(ord('a'))
             event = C.create_string_buffer(192)
             wait_for(lambda: x.XCheckTypedWindowEvent(display, second, 2, event), 'ordinary typing was swallowed')
-            class ClientMessage(C.Structure):
-                _fields_ = [('type', I), ('serial', W), ('send_event', I), ('display', D),
-                            ('window', W), ('message_type', W), ('format', I), ('data', L * 5)]
-
             background = window('background', floating=True)
             wait_for(lambda: background in prop(root, '_NET_CLIENT_LIST'), 'background window missing')
             message = ClientMessage(type=33, display=display, window=background, format=32,

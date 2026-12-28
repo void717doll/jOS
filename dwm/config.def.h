@@ -122,6 +122,7 @@ static const Key keys[] = {
 	{ MODKEY, XK_period, spawn, SHCMD("dwm-action emoji") },
 	{ MODKEY|ShiftMask, XK_c, centerfloating, {0} },
 	{ MODKEY|ShiftMask, XK_k, spawn, SHCMD("col") },
+	{ MODKEY|ControlMask, XK_r, restart, {0} },
 	{ MODKEY|ShiftMask, XK_r, spawn, SHCMD("/usr/local/bin/rec") },
 	{ MODKEY|ShiftMask, XK_y, spawn, SHCMD("/usr/local/bin/ss") },
 	{ MODKEY, XK_l, spawn, SHCMD("dwm-action lock") },

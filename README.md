@@ -71,6 +71,7 @@ automatic mounting are outside this port.
 | `super+shift+k` | pick and copy a color |
 | `super+shift+y` / `super+shift+r` | take a screenshot / toggle recording |
 | `super+l` | lock the screen |
+| `super+ctrl+r` | restart dwm without closing apps |
 | `super+shift+x` | log out |
 
 ### windows

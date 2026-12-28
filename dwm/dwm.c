@@ -21,6 +21,7 @@
  * To understand everything else, start reading main().
  */
 #include <errno.h>
+#include <fcntl.h>
 #include <locale.h>
 #include <limits.h>
 #include <signal.h>
@@ -97,6 +98,22 @@ typedef struct {
 	void (*func)(const Arg *arg);
 	const Arg arg;
 } Button;
+
+typedef struct {
+	Window win, stack;
+	unsigned int tags;
+	int x, y, w, h, floating, hidden, alwaysfloating;
+	int floatx, floaty, floatw, floath, floatvalid;
+	int snapmode, savedfloating, savedx, savedy, savedw, savedh;
+	float weight;
+} SavedWindow;
+
+typedef struct {
+	int num, selected, count, nmaster, gap, showdesktop;
+	unsigned int tags, previous;
+	float mfact;
+	Window focus;
+} SavedMonitor;
 
 typedef struct Monitor Monitor;
 typedef struct Client Client;
@@ -259,7 +276,8 @@ static void grabkeys(void);
 static void incnmaster(const Arg *arg);
 static void keypress(XEvent *e);
 static void killclient(const Arg *arg);
-static void manage(Window w, XWindowAttributes *wa);
+static void manage(Window w, XWindowAttributes *wa, const SavedWindow *saved);
+static void restart(const Arg *arg);
 static void mappingnotify(XEvent *e);
 static void maprequest(XEvent *e);
 static void mapnotify(XEvent *e);
@@ -294,7 +312,7 @@ static void setlayout(const Arg *arg);
 static void setdesktopmode(const Arg *arg);
 static void setmfact(const Arg *arg);
 static void setgaps(const Arg *arg);
-static void setup(void);
+static void setup(int restoring);
 static void seturgent(Client *c, int urg);
 static void showhide(Client *c);
 static void spawn(const Arg *arg);
@@ -378,6 +396,7 @@ static void (*handler[LASTEvent]) (XEvent *) = {
 };
 static Atom wmatom[WMLast], netatom[NetLast], xatom[XLast], logoutatom, hotcorneratom, netwmdesktop;
 static int running = 1;
+static char *program;
 static int inputopcode;
 static Window typingwin;
 static struct timespec lastkey;
@@ -412,6 +431,7 @@ cacheclass(Client *c, XClassHint *hint)
 	const char *instance = hint->res_name ? hint->res_name : "";
 
 	c->ismpv = !strcmp(class, "mpv") || !strcmp(class, "Mpv") || !strcmp(instance, "mpv");
+	c->isark = !strcmp(class, "ark") || !strcmp(class, "Ark") || !strcmp(instance, "ark");
 	c->appclass = *class ? XrmStringToQuark(class) : NULLQUARK;
 	c->tabgroup = !strcmp(class, "tabbed") && !strcmp(instance, "dwm-tabs");
 	if (c->dialog || c->tabgroup)
@@ -450,7 +470,6 @@ applyrules(Client *c)
 	class    = ch.res_class ? ch.res_class : broken;
 	instance = ch.res_name  ? ch.res_name  : broken;
 	cacheclass(c, &ch);
-	c->isark = !strcmp(class, "ark") || !strcmp(class, "Ark") || !strcmp(instance, "ark");
 
 	for (i = 0; i < LENGTH(rules); i++) {
 		r = &rules[i];
@@ -761,46 +780,53 @@ typing(void)
 	       (now.tv_sec == lastkey.tv_sec + 1 && now.tv_nsec < lastkey.tv_nsec);
 }
 
-void
-clientmessage(XEvent *e)
+static void
+dockicon(Window win)
 {
 	XWindowAttributes wa;
 	XSetWindowAttributes swa;
+	Client *c;
+
+	if (!win || wintosystrayicon(win) || !XGetWindowAttributes(dpy, win, &wa))
+		return;
+	c = ecalloc(1, sizeof *c);
+	c->win = win;
+	c->mon = selmon;
+	c->next = systray->icons;
+	systray->icons = c;
+	c->x = c->oldx = c->y = c->oldy = 0;
+	c->w = c->oldw = wa.width;
+	c->h = c->oldh = wa.height;
+	c->oldbw = wa.border_width;
+	c->bw = 0;
+	c->isfloating = True;
+	/* reuse tags field as mapped status */
+	c->tags = !!(getatomprop(c, xatom[XembedInfo]) & XEMBED_MAPPED);
+	XSetWindowBorderWidth(dpy, c->win, 0);
+	updatesystrayicongeom(c, wa.width, wa.height);
+	XAddToSaveSet(dpy, c->win);
+	XSelectInput(dpy, c->win, StructureNotifyMask | PropertyChangeMask | ResizeRedirectMask);
+	XReparentWindow(dpy, c->win, systray->win, 0, 0);
+	if (!c->tags)
+		XUnmapWindow(dpy, c->win);
+	/* use parents background color */
+	swa.background_pixel  = scheme[SchemeNorm][ColBg].pixel;
+	XChangeWindowAttributes(dpy, c->win, CWBackPixel, &swa);
+	sendevent(c->win, xatom[Xembed], NoEventMask, CurrentTime, XEMBED_EMBEDDED_NOTIFY, 0 , systray->win, XEMBED_EMBEDDED_VERSION);
+	XSync(dpy, False);
+	drawbars();
+	setclientstate(c, c->tags ? NormalState : WithdrawnState);
+}
+
+void
+clientmessage(XEvent *e)
+{
 	XClientMessageEvent *cme = &e->xclient;
 	Client *c = wintoclient(cme->window);
 
 	if (systray && cme->window == systray->win && cme->message_type == netatom[NetSystemTrayOP] && cme->format == 32) {
-		if (cme->data.l[1] == SYSTEM_TRAY_REQUEST_DOCK &&
-		    cme->data.l[2] && !wintosystrayicon(cme->data.l[2]) &&
-		    XGetWindowAttributes(dpy, cme->data.l[2], &wa)) {
-			c = ecalloc(1, sizeof *c);
-			c->win = cme->data.l[2];
-			c->mon = selmon;
-			c->next = systray->icons;
-			systray->icons = c;
-			c->x = c->oldx = c->y = c->oldy = 0;
-			c->w = c->oldw = wa.width;
-			c->h = c->oldh = wa.height;
-			c->oldbw = wa.border_width;
-			c->bw = 0;
-			c->isfloating = True;
-			/* reuse tags field as mapped status */
-			c->tags = !!(getatomprop(c, xatom[XembedInfo]) & XEMBED_MAPPED);
-			XSetWindowBorderWidth(dpy, c->win, 0);
-			updatesystrayicongeom(c, wa.width, wa.height);
-			XAddToSaveSet(dpy, c->win);
-			XSelectInput(dpy, c->win, StructureNotifyMask | PropertyChangeMask | ResizeRedirectMask);
-			XReparentWindow(dpy, c->win, systray->win, 0, 0);
-			if (!c->tags)
-				XUnmapWindow(dpy, c->win);
-			/* use parents background color */
-			swa.background_pixel  = scheme[SchemeNorm][ColBg].pixel;
-			XChangeWindowAttributes(dpy, c->win, CWBackPixel, &swa);
-			sendevent(c->win, xatom[Xembed], NoEventMask, CurrentTime, XEMBED_EMBEDDED_NOTIFY, 0 , systray->win, XEMBED_EMBEDDED_VERSION);
-			XSync(dpy, False);
-			drawbars();
-			setclientstate(c, c->tags ? NormalState : WithdrawnState);
-		}
+		if (cme->data.l[1] == SYSTEM_TRAY_REQUEST_DOCK)
+			dockicon(cme->data.l[2]);
 		return;
 	}
 
@@ -1526,7 +1552,7 @@ killclient(const Arg *arg)
 }
 
 void
-manage(Window w, XWindowAttributes *wa)
+manage(Window w, XWindowAttributes *wa, const SavedWindow *saved)
 {
 	Client *c, *t = NULL;
 	int px, py;
@@ -1545,7 +1571,14 @@ manage(Window w, XWindowAttributes *wa)
 	c->depth = wa->depth;
 
 	updatetitle(c);
-	if (XGetTransientForHint(dpy, w, &trans) && (t = wintoclient(trans))) {
+	if (saved) {
+		c->mon = selmon;
+		c->tags = saved->tags;
+		c->dialog = XGetTransientForHint(dpy, w, &trans);
+		refreshclass(c);
+		c->ishidden = saved->hidden;
+		c->isfloating = saved->floating;
+	} else if (XGetTransientForHint(dpy, w, &trans) && (t = wintoclient(trans))) {
 		c->dialog = 1;
 		refreshclass(c);
 		c->mon = t->mon;
@@ -1564,6 +1597,12 @@ manage(Window w, XWindowAttributes *wa)
 	c->oldy = c->y;
 	c->h += titleheight(c);
 	c->oldh = c->h;
+	if (saved) {
+		c->x = saved->x;
+		c->y = saved->y;
+		c->w = saved->w;
+		c->h = saved->h;
+	}
 
 	if (c->x + WIDTH(c) > c->mon->wx + c->mon->ww)
 		c->x = c->mon->wx + c->mon->ww - WIDTH(c);
@@ -1582,6 +1621,23 @@ manage(Window w, XWindowAttributes *wa)
 	updatewmhints(c);
 	XSelectInput(dpy, w, FocusChangeMask|PropertyChangeMask|StructureNotifyMask|PointerMotionMask);
 	grabbuttons(c, 0);
+	if (saved) {
+		c->alwaysfloating = saved->alwaysfloating;
+		c->floatx = saved->floatx;
+		c->floaty = saved->floaty;
+		c->floatw = saved->floatw;
+		c->floath = saved->floath;
+		c->floatvalid = saved->floatvalid;
+		c->snapmode = saved->snapmode;
+		c->savedfloating = saved->savedfloating;
+		c->savedx = saved->savedx;
+		c->savedy = saved->savedy;
+		c->savedw = saved->savedw;
+		c->savedh = saved->savedh;
+		c->tileweight = saved->weight;
+		attach(c);
+		return;
+	}
 	if (!c->isfloating)
 		c->isfloating = c->oldstate = trans != None || c->isfixed;
 	c->alwaysfloating |= (c->isfullscreen ? c->oldstate : c->isfloating) || c->isfixed;
@@ -1687,7 +1743,7 @@ maprequest(XEvent *e)
 	if (!XGetWindowAttributes(dpy, ev->window, &wa) || wa.override_redirect)
 		return;
 	if (!wintoclient(ev->window))
-		manage(ev->window, &wa);
+		manage(ev->window, &wa, NULL);
 }
 
 void
@@ -2183,6 +2239,116 @@ run(void)
 	}
 }
 
+/* pass only window ids and layout data through exec. the x connection and
+ * its decorations close only when the replacement binary starts. */
+static void
+restart(const Arg *arg)
+{
+	FILE *file = tmpfile();
+	char fd[32];
+	Window end = None;
+	if (!file) {
+		perror("dwm: restart");
+		return;
+	}
+	if (fprintf(file, "dwm-restart-1 %ld\n", (long)getpid()) < 0)
+		goto failed;
+	for (Client *i = systray ? systray->icons : NULL; i; i = i->next)
+		if (fwrite(&i->win, sizeof i->win, 1, file) != 1)
+			goto failed;
+	if (fwrite(&end, sizeof end, 1, file) != 1)
+		goto failed;
+	for (Monitor *m = mons; m; m = m->next) {
+		SavedMonitor state = { m->num, m == selmon, 0, m->nmaster, m->gappx, m->showdesktop,
+			m->tagset[m->seltags], m->tagset[m->seltags ^ 1], m->mfact, m->sel ? m->sel->win : None };
+		for (Client *c = m->clients; c; c = c->next)
+			state.count++;
+		if (fwrite(&state, sizeof state, 1, file) != 1)
+			goto failed;
+		Client *stack = m->stack;
+		for (Client *c = m->clients; c; c = c->next, stack = stack->snext) {
+			SavedWindow window = { c->win, stack->win, c->tags,
+				c->isfullscreen ? c->fsx : c->x, c->isfullscreen ? c->fsy : c->y,
+				c->isfullscreen ? c->fsw : c->w, c->isfullscreen ? c->fsh : c->h,
+				c->isfullscreen ? c->oldstate : c->isfloating, c->ishidden, c->alwaysfloating,
+				c->floatx, c->floaty, c->floatw, c->floath, c->floatvalid,
+				c->snapmode, c->savedfloating, c->savedx, c->savedy, c->savedw, c->savedh, c->tileweight };
+			if (fwrite(&window, sizeof window, 1, file) != 1)
+				goto failed;
+		}
+	}
+	if (fflush(file) || fseek(file, 0, SEEK_SET) ||
+	    fcntl(fileno(file), F_SETFD, 0) < 0 ||
+	    fcntl(ConnectionNumber(dpy), F_SETFD, FD_CLOEXEC) < 0)
+		goto failed;
+	snprintf(fd, sizeof fd, "%d", fileno(file));
+	XSync(dpy, False);
+	execlp(program, program, "-restore", fd, (char *)NULL);
+failed:
+	perror("dwm: restart");
+	fclose(file);
+}
+
+static void
+restoresession(FILE *file)
+{
+	SavedMonitor state;
+	Monitor *active = selmon;
+	Window icon;
+	char header[64], expected[64];
+
+	snprintf(expected, sizeof expected, "dwm-restart-1 %ld\n", (long)getpid());
+	if (!fgets(header, sizeof header, file) || strcmp(header, expected)) {
+		fclose(file);
+		return;
+	}
+	while (fread(&icon, sizeof icon, 1, file) == 1 && icon)
+		if (systray)
+			dockicon(icon);
+	while (fread(&state, sizeof state, 1, file) == 1) {
+		if (state.count < 0 || state.count > 65535)
+			break;
+		SavedWindow *windows = ecalloc(state.count + 1, sizeof *windows);
+		if (fread(windows, sizeof *windows, state.count, file) != state.count) {
+			free(windows);
+			break;
+		}
+		Monitor *m;
+		for (m = mons; m && m->num != state.num; m = m->next);
+		if (!m) {
+			free(windows);
+			continue;
+		}
+		selmon = m;
+		if (state.selected)
+			active = m;
+		m->tagset[m->seltags] = state.tags;
+		m->tagset[m->seltags ^ 1] = state.previous;
+		m->mfact = state.mfact;
+		m->nmaster = state.nmaster;
+		m->gappx = state.gap;
+		m->showdesktop = state.showdesktop;
+		for (int i = state.count - 1; i >= 0; i--) {
+			XWindowAttributes wa;
+			if (XGetWindowAttributes(dpy, windows[i].win, &wa) && wa.map_state == IsViewable)
+				manage(windows[i].win, &wa, &windows[i]);
+		}
+		for (int i = state.count - 1; i >= 0; i--) {
+			Client *c = wintoclient(windows[i].stack);
+			if (c && c->mon == m)
+				attachstack(c);
+		}
+		m->sel = wintoclient(state.focus);
+		free(windows);
+	}
+	fclose(file);
+	selmon = active;
+	updateclientlist();
+	focus(selmon->sel);
+	for (Monitor *m = mons; m; m = m->next)
+		arrange(m);
+}
+
 void
 scan(void)
 {
@@ -2192,18 +2358,18 @@ scan(void)
 
 	if (XQueryTree(dpy, root, &d1, &d2, &wins, &num)) {
 		for (i = 0; i < num; i++) {
-			if (!XGetWindowAttributes(dpy, wins[i], &wa)
+			if (wintoclient(wins[i]) || !XGetWindowAttributes(dpy, wins[i], &wa)
 			    || wa.override_redirect || XGetTransientForHint(dpy, wins[i], &d1))
 				continue;
 			if (wa.map_state == IsViewable || getstate(wins[i]) == IconicState)
-				manage(wins[i], &wa);
+				manage(wins[i], &wa, NULL);
 		}
 		for (i = 0; i < num; i++) { /* now the transients */
-			if (!XGetWindowAttributes(dpy, wins[i], &wa))
+			if (wintoclient(wins[i]) || !XGetWindowAttributes(dpy, wins[i], &wa) || wa.override_redirect)
 				continue;
 			if (XGetTransientForHint(dpy, wins[i], &d1)
 			    && (wa.map_state == IsViewable || getstate(wins[i]) == IconicState))
-				manage(wins[i], &wa);
+				manage(wins[i], &wa, NULL);
 		}
 		if (wins)
 			XFree(wins);
@@ -2429,7 +2595,7 @@ loadresources(int reload)
 }
 
 void
-setup(void)
+setup(int restoring)
 {
 	int i;
 	XSetWindowAttributes wa;
@@ -2529,7 +2695,8 @@ setup(void)
 	/* EWMH support per view */
 	XChangeProperty(dpy, root, netatom[NetSupported], XA_ATOM, 32,
 			PropModeReplace, (unsigned char *) netatom, NetLast);
-	XDeleteProperty(dpy, root, netatom[NetClientList]);
+	if (!restoring)
+		XDeleteProperty(dpy, root, netatom[NetClientList]);
 	/* select events */
 	wa.cursor = cursor[CurNormal]->cursor;
 	wa.event_mask = KeyReleaseMask|SubstructureRedirectMask|SubstructureNotifyMask
@@ -2547,7 +2714,8 @@ setup(void)
 		XISelectEvents(dpy, root, &mask, 1);
 	}
 	grabkeys();
-	focus(NULL);
+	if (!restoring)
+		focus(NULL);
 }
 
 void
@@ -3441,9 +3609,17 @@ cycle_flycolors(const Arg *arg)
 int
 main(int argc, char *argv[])
 {
+	program = argv[0];
+	int restoring = argc == 3 && !strcmp(argv[1], "-restore");
+	FILE *session = NULL;
+	if (restoring) {
+		int fd = atoi(argv[2]);
+		if (fd < 3 || !(session = fdopen(fd, "r")))
+			die("dwm: invalid restart file");
+	}
 	if (argc == 2 && !strcmp("-v", argv[1]))
 		die("dwm-"VERSION);
-	else if (argc != 1 && (argc < 3 || strcmp(argv[1], "-close")))
+	else if (!restoring && argc != 1 && (argc < 3 || strcmp(argv[1], "-close")))
 		die("usage: dwm [-v] [-close window ...]");
 	if (!setlocale(LC_CTYPE, "") || !XSupportsLocale())
 		fputs("warning: no locale support\n", stderr);
@@ -3451,7 +3627,7 @@ main(int argc, char *argv[])
 		die("dwm: cannot open display");
 	wmatom[WMProtocols] = XInternAtom(dpy, "WM_PROTOCOLS", False);
 	wmatom[WMDelete] = XInternAtom(dpy, "WM_DELETE_WINDOW", False);
-	if (argc > 1) {
+	if (!restoring && argc > 1) {
 		/* a listed window may already have closed. never force a client to quit. */
 		XSetErrorHandler(xerrordummy);
 		for (int i = 2; i < argc; i++) {
@@ -3463,11 +3639,13 @@ main(int argc, char *argv[])
 		return EXIT_SUCCESS;
 	}
 	checkotherwm();
-	setup();
+	setup(restoring);
 #ifdef __OpenBSD__
 	if (pledge("stdio rpath wpath cpath proc exec", NULL) == -1)
 		die("pledge");
 #endif /* __OpenBSD__ */
+	if (session)
+		restoresession(session);
 	scan();
 	run();
 	cleanup();
