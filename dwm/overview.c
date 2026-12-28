@@ -278,7 +278,7 @@ static void
 draw(int full, int previous)
 {
 	int first = current / Page * Page;
-	char hint[96];
+	char position[32];
 
 	drw_setscheme(drw, normal);
 	if (full) {
@@ -294,11 +294,11 @@ draw(int full, int previous)
 		}
 	}
 	if (full || previous != current) {
-		snprintf(hint, sizeof hint, "overview   %d/%d     click to switch     esc to exit",
+		snprintf(position, sizeof position, "%d/%d",
 		         count ? current + 1 : 0, count);
-		int inset = MAX(0, (width - (int)drw_fontset_getwidth(drw, hint)) / 2);
+		int inset = MAX(0, (width - (int)drw_fontset_getwidth(drw, position)) / 2);
 		drw_setscheme(drw, normal);
-		drw_text(drw, 0, padding + bh, width, bh, inset, hint, 0);
+		drw_text(drw, 0, padding + bh, width, bh, inset, position, 0);
 		if (!full)
 			drw_map(drw, overlay, 0, padding + bh, width, bh);
 	}
