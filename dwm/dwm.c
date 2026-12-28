@@ -1131,8 +1131,10 @@ drawbar(Monitor *m)
 	for (c = m->clients; c; c = c->next) {
 		if (c->groupcount < 2)
 			continue;
-		snprintf(c->grouplabel, sizeof c->grouplabel, "%.110s (%d)",
-		         XrmQuarkToString(c->group), c->groupcount);
+		const char *label = XrmQuarkToString(c->group);
+		if (!strcmp(label, "St"))
+			label = "st";
+		snprintf(c->grouplabel, sizeof c->grouplabel, "%.110s (%d)", label, c->groupcount);
 		c->barlabel = c->grouplabel;
 	}
 	x = 0;
