@@ -9,7 +9,7 @@ OBJ = ${SRC:.c=.o}
 all: dwm dwm-overview
 
 dwm-overview: overview.c drw.o util.o drw.h util.h appearance.h
-	${CC} ${CFLAGS} -o $@ overview.c drw.o util.o ${LDFLAGS} -lXrender -lXdamage
+	${CC} ${CFLAGS} -o $@ overview.c drw.o util.o ${LDFLAGS} -lXrender
 
 .c.o:
 	${CC} -c ${CFLAGS} $<

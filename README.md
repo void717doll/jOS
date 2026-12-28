@@ -83,9 +83,9 @@ automatic mounting are outside this port.
 | `super+arrow` | snap to an edge |
 | `super+shift+p` / `super+ctrl+b` | toggle window titles / status bar |
 | `alt+tab` / `alt+shift+tab` | switch windows forward / backward |
-| `super+w`, `ctrl+f10` or top-left corner | open live previews across workspaces. click a window to switch |
+| `super+w`, `ctrl+f10` or top-left corner | show window snapshots across workspaces. click a window to switch |
 | scroll or `page up` / `page down` | browse pages of up to 12 windows |
-| `ctrl+f` in the overview | search the grouped window list, also used when no compositor is running |
+| type or press `ctrl+f` in the overview | filter by title, app or workspace. `esc` clears search |
 | `ctrl+q`, middle-click or `×` in either view | close one window or confirm closing a group in the list |
 | `super+1`–`9` | switch workspace |
 | `super+shift+1`–`9` | move the focused window to a workspace |
@@ -93,6 +93,11 @@ automatic mounting are outside this port.
 | `ctrl+tab` / `ctrl+shift+tab` | next / previous tab |
 | `ctrl+shift+w` | close the selected tab |
 | `super+shift+q` | close the focused window |
+
+floating windows open centered and cascade when they would hide another window.
+the overview freezes thumbnails until you reopen it. media keeps playing.
+right-click anywhere in the overview to dismiss it.
+without a compositor, the grouped window list opens instead.
 
 click the weather or update icon to start its checks for this session.
 clipboard history and nextcloud sync start at login.

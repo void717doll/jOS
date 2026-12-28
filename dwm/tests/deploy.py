@@ -148,9 +148,7 @@ with tempfile.TemporaryDirectory(prefix='dwm-deploy-') as directory:
     packages = next(call.split() for call in calls if call.startswith(('apt-get install ', 'pacman -S ')))
     assert {'vim', 'pipewire', 'pipewire-pulse', 'wireplumber', 'power-profiles-daemon'} <= set(packages)
     if packages[0] == 'apt-get':
-        assert {'libreoffice-gtk3', 'dconf-cli', 'libxdamage-dev'} <= set(packages)
-    else:
-        assert 'libxdamage' in packages
+        assert {'libreoffice-gtk3', 'dconf-cli'} <= set(packages)
     background = '/org/libreoffice/registry/org.openoffice.Office.Common/Appearance/UseOnlyWhiteDocBackground'
     assert Path(f'{trace}.dconf').read_text().strip().splitlines()[-1] == f'write {background} false'
     Path(f'{trace}.dconf').unlink()
