@@ -262,7 +262,10 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 x.XFlush(display)
                 time.sleep(0.2)
                 assert pixel() == 0xcc3311, 'video frame changed while overview was open'
-                test.XTestFakeMotionEvent(display, 0, 1002, 21, 0)
+                right = max(xpos for xpos in range(512, 1024, 4) if pixel(xpos, 384) == 0xcc3311)
+                top = min(ypos for ypos in range(0, 384, 4) if pixel(512, ypos) == 0xcc3311)
+                assert right < 950 and top > 80, "preview looks fullscreen"
+                test.XTestFakeMotionEvent(display, 0, right - 12, top + 12, 0)
                 test.XTestFakeButtonEvent(display, 1, True, 0)
                 test.XTestFakeButtonEvent(display, 1, False, 0)
                 x.XFlush(display)
@@ -282,20 +285,20 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 chord(0xffeb, ord('w'))
                 wait_for(lambda: find_window(b'dwm-overview'), 'second overview did not open')
                 grid = find_window(b'dwm-overview')
-                wait_for(lambda: pixel(700, 384) == 0x558822 and pixel(920, 384) == 0x224488,
+                wait_for(lambda: pixel(670, 384) == 0x558822 and pixel(850, 384) == 0x224488,
                          'landscape preview did not get more room than the portrait preview')
                 # a full repaint would overwrite this marker on the unchanged preview.
                 time.sleep(0.2)
                 gc = x.XCreateGC(display, grid, 0, None)
                 x.XSetForeground(display, gc, 0xff00ff)
-                x.XDrawPoint(display, grid, gc, 920, 384)
+                x.XDrawPoint(display, grid, gc, 850, 384)
                 x.XFreeGC(display, gc)
                 x.XSetWindowBackground(display, wide, 0x882244)
                 x.XClearWindow(display, wide)
                 x.XFlush(display)
-                assert pixel(700, 384) == 0x558822, 'snapshot was repainted'
+                assert pixel(670, 384) == 0x558822, 'snapshot was repainted'
                 time.sleep(0.25)
-                assert pixel(920, 384) == 0xff00ff, 'idle preview was repainted'
+                assert pixel(850, 384) == 0xff00ff, 'idle preview was repainted'
                 chord(0xffe3, ord('f'))
                 chord(ord('w'))
                 wait_for(lambda: pixel() == 0x558822, 'search did not retain the frozen preview')
@@ -305,20 +308,20 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 chord(0xff08)
                 wait_for(lambda: pixel() == 0x558822, 'backspace failed to restore the result')
                 chord(0xff1b)
-                wait_for(lambda: pixel(920, 384) == 0x224488, 'escape did not clear search')
+                wait_for(lambda: pixel(850, 384) == 0x224488, 'escape did not clear search')
                 chord(0xff1b)
                 wait_for(lambda: not find_window(b'dwm-overview'), 'escape did not dismiss previews')
                 chord(0xffeb, ord('w'))
                 wait_for(lambda: find_window(b'dwm-overview'), 'overview did not reopen')
                 grid = find_window(b'dwm-overview')
-                wait_for(lambda: pixel(700, 384) == 0x882244, 'reopened overview kept an old frame')
+                wait_for(lambda: pixel(670, 384) == 0x882244, 'reopened overview kept an old frame')
                 chord(ord('t'))
                 chord(0xff0d)
                 wait_for(lambda: focused_window() == tall and not find_window(b'dwm-overview'),
                          'typing and enter did not activate a match')
                 chord(0xffeb, ord('w'))
                 wait_for(lambda: find_window(b'dwm-overview'), 'overview did not reopen for mouse search')
-                test.XTestFakeMotionEvent(display, 0, 985, 756, 0)
+                test.XTestFakeMotionEvent(display, 0, 512, 24, 0)
                 for button in (1, 3):
                     test.XTestFakeButtonEvent(display, button, True, 0)
                     test.XTestFakeButtonEvent(display, button, False, 0)

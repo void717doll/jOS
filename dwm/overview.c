@@ -30,7 +30,7 @@ typedef struct {
 static Display *dpy;
 static Window root, overlay;
 static Atom clients, title, desktop, active, protocols, deletewin;
-static int searchwidth, bh, padding, searching;
+static int searchx, searchwidth, bh, padding, searching;
 static char query[128];
 static Drw *drw;
 static Picture buffer;
@@ -185,7 +185,7 @@ drawpreview(Preview *p, int focused, int full)
 	if (!p->source)
 		snapshot(p);
 	int w = p->width, h = p->height - titlebarheight;
-	int x = p->x, y = p->y + titlebarheight;
+	int x = p->x, y = p->y;
 	double scale = MAX((double)p->w / (w - 2), (double)p->h / (h - 2));
 	int pw = MAX(1, p->w / scale), ph = MAX(1, p->h / scale);
 	XTransform transform = {{{XDoubleToFixed(scale), 0, 0},
@@ -194,16 +194,17 @@ drawpreview(Preview *p, int focused, int full)
 	Clr *scheme = focused ? selected : normal;
 
 	drw_setscheme(drw, scheme);
-	drw_text(drw, x, p->y, w - titlebarheight, titlebarheight, padding, p->label, 0);
-	drw_text(drw, x + w - titlebarheight, p->y, titlebarheight, titlebarheight,
-	         (titlebarheight - drw_fontset_getwidth(drw, "×")) / 2, "×", 0);
+	int labelw = MIN(w, (int)drw_fontset_getwidth(drw, p->label) + 2 * padding);
+	drw_text(drw, x + (w - labelw) / 2, y + h, labelw, titlebarheight, padding, p->label, 0);
 	XSetForeground(dpy, drw->gc, scheme[ColBorder].pixel);
-	XDrawRectangle(dpy, drw->drawable, drw->gc, x, p->y, w - 1, p->height - 1);
-	if (!full)
-		return;
-	XRenderSetPictureTransform(dpy, p->source, &transform);
-	XRenderComposite(dpy, PictOpOver, p->source, None, buffer, 0, 0, 0, 0,
-	                 x + (w - pw) / 2, y + (h - ph) / 2, pw, ph);
+	XDrawRectangle(dpy, drw->drawable, drw->gc, x, p->y, w - 1, h - 1);
+	if (full) {
+		XRenderSetPictureTransform(dpy, p->source, &transform);
+		XRenderComposite(dpy, PictOpOver, p->source, None, buffer, 0, 0, 0, 0,
+		                 x + (w - pw) / 2, y + (h - ph) / 2, pw, ph);
+	}
+	drw_text(drw, x + w - titlebarheight, y, titlebarheight, titlebarheight,
+	         (titlebarheight - drw_fontset_getwidth(drw, "×")) / 2, "×", 0);
 }
 
 /* try each row length and keep the layout with the most visible image area. */
@@ -213,8 +214,10 @@ arrangegrid(int cols, int apply)
 	int first = current / Page * Page;
 	int visible = MIN(Page, count - first);
 	int rows = (visible + cols - 1) / cols;
-	int cellh = (height - bh - gappx) / rows;
-	int imageh = cellh - gappx - titlebarheight - 2;
+	int margin = width / 12;
+	int gap = MIN(4 * gappx, height / 32);
+	int cellh = (height - 3 * bh - height / 20) / rows;
+	int imageh = cellh - gap - titlebarheight - 2;
 	double area = 0;
 
 	if (imageh < 24)
@@ -222,12 +225,12 @@ arrangegrid(int cols, int apply)
 	for (int row = 0; row < rows; row++) {
 		int start = first + row * cols;
 		int n = MIN(cols, first + visible - start);
-		int space = width - (n + 1) * gappx;
+		int space = width - 2 * margin - (n - 1) * gap;
 		int minimum = 3 * titlebarheight;
 		if (space < n * minimum)
 			return 0;
 		double weights[Page], total = 0;
-		int x = gappx;
+		int x = margin;
 
 		for (int j = 0; j < n; j++) {
 			Preview *p = items[start + j];
@@ -242,13 +245,13 @@ arrangegrid(int cols, int apply)
 			double scale = MIN((double)(w - 2) / p->w, (double)imageh / p->h);
 			area += scale * p->w * scale * p->h;
 			if (apply) {
-				p->x = x;
-				p->y = gappx + row * cellh;
-				p->width = w;
-				p->height = cellh - gappx;
+				p->width = MAX(minimum, (int)(scale * p->w) + 2);
+				p->height = MAX(1, (int)(scale * p->h)) + 2 + titlebarheight;
+				p->x = x + (w - p->width) / 2;
+				p->y = 3 * bh + row * cellh + (cellh - p->height) / 2;
 			}
 			space -= w;
-			x += w + gappx;
+			x += w + gap;
 			total -= weights[j];
 		}
 	}
@@ -275,22 +278,29 @@ static void
 draw(int full, int previous)
 {
 	int first = current / Page * Page;
-	char position[32];
+	char hint[96];
 
 	drw_setscheme(drw, normal);
-	if (full)
+	if (full) {
 		drw_rect(drw, 0, 0, width, height, 1, 1);
+		drw_setscheme(drw, selected);
+		drw_text(drw, searchx, padding, searchwidth, bh, padding,
+		         *query ? query : searching ? "search…" : "search windows", 0);
+		if (!count) {
+			drw_setscheme(drw, normal);
+			const char *empty = "no matching windows";
+			drw_text(drw, 0, height / 2, width, bh,
+			         (width - drw_fontset_getwidth(drw, empty)) / 2, empty, 0);
+		}
+	}
 	if (full || previous != current) {
-		snprintf(position, sizeof position, "%d/%d", count ? current + 1 : 0, count);
-		int field = searching ? MAX(searchwidth, width - 10 * padding) : searchwidth;
-		drw_text(drw, 0, height - bh, width - field, bh, padding, position, 0);
-		drw_setscheme(drw, searching ? selected : normal);
-		drw_text(drw, width - field, height - bh, field, bh, padding,
-		         searching ? (*query ? query : "search…") : "search", 0);
-		if (!count)
-			drw_text(drw, 0, (height - bh) / 2, width, bh, padding, "no matching windows", 0);
+		snprintf(hint, sizeof hint, "overview   %d/%d     click to switch     esc to exit",
+		         count ? current + 1 : 0, count);
+		int inset = MAX(0, (width - (int)drw_fontset_getwidth(drw, hint)) / 2);
+		drw_setscheme(drw, normal);
+		drw_text(drw, 0, padding + bh, width, bh, inset, hint, 0);
 		if (!full)
-			drw_map(drw, overlay, 0, height - bh, width, bh);
+			drw_map(drw, overlay, 0, padding + bh, width, bh);
 	}
 	for (int i = first; i < MIN(count, first + Page); i++) {
 		Preview *p = items[i];
@@ -439,7 +449,8 @@ run(void)
 				int y = e.type == MotionNotify ? e.xmotion.y : e.xbutton.y;
 				int button = e.type == ButtonPress ? e.xbutton.button : 0;
 				int index = previewat(x, y);
-				if (button == Button1 && y >= height - bh && (searching || x >= width - searchwidth)) {
+				if (button == Button1 && y >= padding && y < padding + bh &&
+				    x >= searchx && x < searchx + searchwidth) {
 					searching = redraw = 1;
 					continue;
 				}
@@ -511,9 +522,10 @@ main(int argc, char **argv)
 	drw = drw_create(dpy, screen, root, width, height);
 	if (!drw_fontset_create(drw, fonts, LENGTH(fonts)))
 		return 1;
-	bh = drw->fonts->h + 3;
 	padding = drw->fonts->h / 2;
-	searchwidth = drw_fontset_getwidth(drw, "search") + 2 * padding;
+	bh = drw->fonts->h + 3 + padding;
+	searchwidth = MIN(width - 2 * padding, 40 * padding);
+	searchx = (width - searchwidth) / 2;
 	for (size_t i = 0; i < LENGTH(titleresources); i++) {
 		for (size_t j = 0; j < LENGTH(titleresources[i]); j++) {
 			XColor parsed;
