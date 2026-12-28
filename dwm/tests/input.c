@@ -1197,7 +1197,7 @@ main(void)
 		assert(c.y >= m.wy && c.y + c.h <= m.wy + m.wh);
 		placefloating(&added);
 		assert(c.x == -800 && c.y == 200);
-		assert(added.x == c.x + 32 && added.y == c.y + 32);
+		assert(added.x == c.x && added.y + HEIGHT(&added) == c.y);
 		resizefloatingclient(&c, -700, 130, 400, 250);
 		c.isfloating = 1;
 		switchlayout(&m, &layouts[0]);
@@ -1227,13 +1227,18 @@ main(void)
 			Client *c = &crowded[i];
 			c->mon = &m; c->tags = 1; c->w = 400; c->h = 300;
 			placefloating(c);
-			assert(c->x == pointerx + i * 32 && c->y == pointery + i * 32);
+			if (!i)
+				assert(c->x == pointerx && c->y == pointery);
+			for (Client *other = m.clients; other; other = other->next)
+				assert(c->x + WIDTH(c) <= other->x || other->x + WIDTH(other) <= c->x ||
+				       c->y + HEIGHT(c) <= other->y || other->y + HEIGHT(other) <= c->y);
 			c->next = m.clients;
 			m.clients = c;
 		}
+		added.h = 146;
 		pointerx = 500; pointery = 400;
 		placefloating(&added);
-		assert(added.x == 500 && added.y == 400);
+		assert(added.y + HEIGHT(&added) == 150 && added.x == 500);
 		for (int i = 0; i < 4; i++)
 			crowded[i].ishidden = 1;
 		pointerx = 100; pointery = 150;
@@ -1250,7 +1255,13 @@ main(void)
 		crowded[0].next = NULL;
 		m.clients = &crowded[0];
 		placefloating(&added);
-		assert(added.x == crowded[0].x - 32 && added.y == crowded[0].y - 32);
+		assert(added.x == crowded[0].x && added.y + HEIGHT(&added) == crowded[0].y);
+		crowded[0].x = crowded[0].y = 0;
+		crowded[0].w = added.w = 850;
+		crowded[0].h = added.h = 700;
+		pointerx = pointery = 0;
+		placefloating(&added);
+		assert(added.x + WIDTH(&added) == m.ww && added.y + HEIGHT(&added) == m.wh);
 	}
 	{
 		Monitor m = {.ww = 1920, .wh = 1080, .mw = 1920, .mh = 1080,

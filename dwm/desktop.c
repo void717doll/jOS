@@ -733,11 +733,45 @@ fitfloating(Client *c)
 }
 
 static void
+addposition(int *positions, int *n, int value, int low, int high)
+{
+	if (value < low || value > high)
+		return;
+	for (int i = 0; i < *n; i++)
+		if (positions[i] == value)
+			return;
+	positions[(*n)++] = value;
+}
+
+static long long
+placementcost(Client *c, int x, int y, int step, long long limit)
+{
+	long long overlap = 0;
+
+	for (Client *other = c->mon->clients; other; other = other->next) {
+		if (other == c || !ISVISIBLE(other))
+			continue;
+		int w = MIN(x + WIDTH(c), other->x + WIDTH(other)) - MAX(x, other->x);
+		int h = MIN(y + HEIGHT(c), other->y + HEIGHT(other)) - MAX(y, other->y);
+		if (w <= 0 || h <= 0)
+			continue;
+		overlap += (long long)w * h;
+		/* avoid burying another title bar when every position overlaps. */
+		if (abs(x - other->x) < step && abs(y - other->y) < step)
+			overlap += (long long)WIDTH(c) * HEIGHT(c);
+		if (overlap > limit)
+			break;
+	}
+	return overlap;
+}
+
+static void
 placefloating(Client *c)
 {
 	Monitor *m = c->mon;
 	Client *other;
-	int count = 0, i, x, y, right, bottom, dx, dy;
+	int count = 0, x, y, right, bottom;
+	long long best = LLONG_MAX, nearest = LLONG_MAX;
 	int step = MAX(32, titleheight(c) + 2 * c->bw);
 
 	c->w = c->floatw ? c->floatw : c->w;
@@ -752,22 +786,50 @@ placefloating(Client *c)
 	}
 	x = MAX(m->wx, MIN(x, right));
 	y = MAX(m->wy, MIN(y, bottom));
-	dx = right - x >= x - m->wx ? step : -step;
-	dy = bottom - y >= y - m->wy ? step : -step;
+	if (!placementcost(c, x, y, step, 0)) {
+		c->x = x;
+		c->y = y;
+		return;
+	}
 	for (other = m->clients; other; other = other->next)
 		if (other != c && ISVISIBLE(other))
 			count++;
-	/* expose the previous title bar without searching for distant free space. */
-	for (i = 0; i <= count; i++) {
-		c->x = MAX(m->wx, MIN(x + i * dx, right));
-		c->y = MAX(m->wy, MIN(y + i * dy, bottom));
-		for (other = m->clients; other; other = other->next)
-			if (other != c && ISVISIBLE(other)
-			    && abs(c->x - other->x) < step && abs(c->y - other->y) < step)
-				break;
-		if (!other)
-			break;
+
+	/* overlap changes slope at window edges. also try a title offset on crowded screens. */
+	int *xs = ecalloc(3 + 4 * count, sizeof *xs);
+	int *ys = ecalloc(3 + 4 * count, sizeof *ys);
+	int nx = 3, ny = 3;
+	xs[0] = x; xs[1] = m->wx; xs[2] = right;
+	ys[0] = y; ys[1] = m->wy; ys[2] = bottom;
+	for (other = m->clients; other; other = other->next) {
+		if (other == c || !ISVISIBLE(other))
+			continue;
+		addposition(xs, &nx, other->x - WIDTH(c), m->wx, right);
+		addposition(xs, &nx, other->x + WIDTH(other), m->wx, right);
+		addposition(ys, &ny, other->y - HEIGHT(c), m->wy, bottom);
+		addposition(ys, &ny, other->y + HEIGHT(other), m->wy, bottom);
+		for (int offset = -step; offset <= step; offset += 2 * step) {
+			addposition(xs, &nx, other->x + offset, m->wx, right);
+			addposition(ys, &ny, other->y + offset, m->wy, bottom);
+		}
 	}
+	for (int i = 0; i < nx; i++) {
+		for (int j = 0; j < ny; j++) {
+			long long dx = xs[i] - x, dy = ys[j] - y;
+			long long distance = dx * dx + dy * dy;
+			if (!best && distance >= nearest)
+				continue;
+			long long overlap = placementcost(c, xs[i], ys[j], step, best);
+			if (overlap < best || (overlap == best && distance < nearest)) {
+				c->x = xs[i];
+				c->y = ys[j];
+				best = overlap;
+				nearest = distance;
+			}
+		}
+	}
+	free(xs);
+	free(ys);
 }
 
 static void
