@@ -1195,9 +1195,9 @@ main(void)
 		assert(c.w == 300 && c.h == 200 && c.floatvalid);
 		assert(c.x >= m.wx && c.x + c.w <= m.wx + m.ww);
 		assert(c.y >= m.wy && c.y + c.h <= m.wy + m.wh);
-		placefloating(&added);
-		assert(c.x == -800 && c.y == 200);
-		assert(added.x == c.x && added.y + HEIGHT(&added) == c.y);
+		placefloating(&added, NULL);
+		assert(c.x == -650 && c.y == 330);
+		assert(added.x == -600 && added.y == 380);
 		resizefloatingclient(&c, -700, 130, 400, 250);
 		c.isfloating = 1;
 		switchlayout(&m, &layouts[0]);
@@ -1213,7 +1213,7 @@ main(void)
 		assert(c.floatx == -600 && c.floaty == 200 && c.floatw == 350 && c.floath == 240);
 		m.clients = NULL;
 		pointervalid = False;
-		placefloating(&added);
+		placefloating(&added, NULL);
 		assert(added.x == -600 && added.y == 380);
 		pointervalid = True;
 	}
@@ -1226,42 +1226,29 @@ main(void)
 		for (int i = 0; i < 4; i++) {
 			Client *c = &crowded[i];
 			c->mon = &m; c->tags = 1; c->w = 400; c->h = 300;
-			placefloating(c);
-			if (!i)
-				assert(c->x == pointerx && c->y == pointery);
-			for (Client *other = m.clients; other; other = other->next)
-				assert(c->x + WIDTH(c) <= other->x || other->x + WIDTH(other) <= c->x ||
-				       c->y + HEIGHT(c) <= other->y || other->y + HEIGHT(other) <= c->y);
+			placefloating(c, NULL);
+			assert(c->x == 300 + i * (int)titlebarheight);
+			assert(c->y == 250 + i * (int)titlebarheight);
 			c->next = m.clients;
 			m.clients = c;
 		}
-		added.h = 146;
-		pointerx = 500; pointery = 400;
-		placefloating(&added);
-		assert(added.y + HEIGHT(&added) == 150 && added.x == 500);
-		for (int i = 0; i < 4; i++)
-			crowded[i].ishidden = 1;
-		pointerx = 100; pointery = 150;
-		placefloating(&added);
-		assert(added.x == 100 && added.y == 150);
-		crowded[0].ishidden = 0; crowded[0].tags = 2;
-		placefloating(&added);
-		assert(added.x == 100 && added.y == 150);
 		pointerx = 999; pointery = 799;
-		placefloating(&added);
-		assert(added.x + WIDTH(&added) == m.ww);
-		assert(added.y + HEIGHT(&added) == m.wh);
-		crowded[0] = added;
-		crowded[0].next = NULL;
-		m.clients = &crowded[0];
-		placefloating(&added);
-		assert(added.x == crowded[0].x && added.y + HEIGHT(&added) == crowded[0].y);
-		crowded[0].x = crowded[0].y = 0;
-		crowded[0].w = added.w = 850;
-		crowded[0].h = added.h = 700;
-		pointerx = pointery = 0;
-		placefloating(&added);
-		assert(added.x + WIDTH(&added) == m.ww && added.y + HEIGHT(&added) == m.wh);
+		placefloating(&added, NULL);
+		assert(added.x == 399 && added.y == 324);
+		placefloating(&added, &crowded[2]);
+		assert(added.x == crowded[2].x + 99 && added.y == crowded[2].y + 74);
+		crowded[0].ishidden = 1;
+		placefloating(&crowded[3], NULL);
+		assert(crowded[3].x == 300 && crowded[3].y == 250);
+		crowded[0].ishidden = 0;
+		crowded[0].tags = 2;
+		placefloating(&crowded[3], NULL);
+		assert(crowded[3].x == 300 && crowded[3].y == 250);
+		added.isfixed = 1;
+		added.w = 980;
+		added.h = 780;
+		placefloating(&added, NULL);
+		assert(added.x == 9 && added.y == 9);
 	}
 	{
 		Monitor m = {.ww = 1920, .wh = 1080, .mw = 1920, .mh = 1080,
@@ -1275,7 +1262,7 @@ main(void)
 		c.h += titleheight(&c);
 		applyrules(&c);
 		assert(c.ismpv && c.isfloating);
-		placefloating(&c);
+		placefloating(&c, NULL);
 		assert(WIDTH(&c) <= 960 && HEIGHT(&c) <= 540);
 		assert(abs(c.w * 1080 - (c.h - titleheight(&c)) * 1920) < 1920);
 		c.w = 320; c.h = 212;
@@ -1356,7 +1343,7 @@ main(void)
 		unmapnotify(&unmap);
 		assert(notificationwin == None);
 	}
-	puts("persistent global layout modes, pointer-based floating placement and mpv sizing: passed (x calls mocked)");
+	puts("persistent global layout modes, centered floating placement and mpv sizing: passed (x calls mocked)");
 	puts("input, focus, logout, tab grouping, status, fullgaps, title bars, clipboard rules and floating resize: passed (x calls mocked)");
 	return 0;
 }

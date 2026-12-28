@@ -1492,7 +1492,7 @@ manage(Window w, XWindowAttributes *wa)
 	c->floatw = c->w;
 	c->floath = c->h;
 	if ((c->isfloating || !c->mon->lt[c->mon->sellt]->arrange) && !c->isfullscreen) {
-		placefloating(c);
+		placefloating(c, t);
 		c->floatx = c->x; c->floaty = c->y;
 		c->floatw = c->w; c->floath = c->h;
 		c->floatvalid = 1;

@@ -733,103 +733,46 @@ fitfloating(Client *c)
 }
 
 static void
-addposition(int *positions, int *n, int value, int low, int high)
-{
-	if (value < low || value > high)
-		return;
-	for (int i = 0; i < *n; i++)
-		if (positions[i] == value)
-			return;
-	positions[(*n)++] = value;
-}
-
-static long long
-placementcost(Client *c, int x, int y, int step, long long limit)
-{
-	long long overlap = 0;
-
-	for (Client *other = c->mon->clients; other; other = other->next) {
-		if (other == c || !ISVISIBLE(other))
-			continue;
-		int w = MIN(x + WIDTH(c), other->x + WIDTH(other)) - MAX(x, other->x);
-		int h = MIN(y + HEIGHT(c), other->y + HEIGHT(other)) - MAX(y, other->y);
-		if (w <= 0 || h <= 0)
-			continue;
-		overlap += (long long)w * h;
-		/* avoid burying another title bar when every position overlaps. */
-		if (abs(x - other->x) < step && abs(y - other->y) < step)
-			overlap += (long long)WIDTH(c) * HEIGHT(c);
-		if (overlap > limit)
-			break;
-	}
-	return overlap;
-}
-
-static void
-placefloating(Client *c)
+placefloating(Client *c, Client *parent)
 {
 	Monitor *m = c->mon;
-	Client *other;
-	int count = 0, x, y, right, bottom;
-	long long best = LLONG_MAX, nearest = LLONG_MAX;
-	int step = MAX(32, titleheight(c) + 2 * c->bw);
+	int x, y, right, bottom;
+	int step = MAX(1, (int)titlebarheight + 2 * c->bw);
 
 	c->w = c->floatw ? c->floatw : c->w;
 	c->h = c->floath ? c->floath : c->h;
 	fitfloating(c);
 	right = MAX(m->wx, m->wx + m->ww - WIDTH(c));
 	bottom = MAX(m->wy, m->wy + m->wh - HEIGHT(c));
-	if (!getrootptr(&x, &y) || x < m->wx || x >= m->wx + m->ww
-	    || y < m->wy || y >= m->wy + m->wh) {
-		x = m->wx + (right - m->wx) / 2;
-		y = m->wy + (bottom - m->wy) / 2;
-	}
-	x = MAX(m->wx, MIN(x, right));
-	y = MAX(m->wy, MIN(y, bottom));
-	if (!placementcost(c, x, y, step, 0)) {
-		c->x = x;
-		c->y = y;
+	if (parent && ISVISIBLE(parent)) {
+		x = parent->x + (WIDTH(parent) - WIDTH(c)) / 2;
+		y = parent->y + (HEIGHT(parent) - HEIGHT(c)) / 2;
+		c->x = MAX(m->wx, MIN(x, right));
+		c->y = MAX(m->wy, MIN(y, bottom));
 		return;
 	}
-	for (other = m->clients; other; other = other->next)
-		if (other != c && ISVISIBLE(other))
-			count++;
 
-	/* overlap changes slope at window edges. also try a title offset on crowded screens. */
-	int *xs = ecalloc(3 + 4 * count, sizeof *xs);
-	int *ys = ecalloc(3 + 4 * count, sizeof *ys);
-	int nx = 3, ny = 3;
-	xs[0] = x; xs[1] = m->wx; xs[2] = right;
-	ys[0] = y; ys[1] = m->wy; ys[2] = bottom;
-	for (other = m->clients; other; other = other->next) {
-		if (other == c || !ISVISIBLE(other))
-			continue;
-		addposition(xs, &nx, other->x - WIDTH(c), m->wx, right);
-		addposition(xs, &nx, other->x + WIDTH(other), m->wx, right);
-		addposition(ys, &ny, other->y - HEIGHT(c), m->wy, bottom);
-		addposition(ys, &ny, other->y + HEIGHT(other), m->wy, bottom);
-		for (int offset = -step; offset <= step; offset += 2 * step) {
-			addposition(xs, &nx, other->x + offset, m->wx, right);
-			addposition(ys, &ny, other->y + offset, m->wy, bottom);
+	c->x = x = m->wx + (right - m->wx) / 2;
+	c->y = y = m->wy + (bottom - m->wy) / 2;
+	/* cascade only when the new frame would completely hide another window. */
+	for (;;) {
+		Client *other;
+		for (other = m->clients; other; other = other->next) {
+			if (other != c && ISVISIBLE(other) && other->x >= x && other->y >= y &&
+			    other->x + WIDTH(other) <= x + WIDTH(c) &&
+			    other->y + HEIGHT(other) <= y + HEIGHT(c))
+				break;
 		}
-	}
-	for (int i = 0; i < nx; i++) {
-		for (int j = 0; j < ny; j++) {
-			long long dx = xs[i] - x, dy = ys[j] - y;
-			long long distance = dx * dx + dy * dy;
-			if (!best && distance >= nearest)
-				continue;
-			long long overlap = placementcost(c, xs[i], ys[j], step, best);
-			if (overlap < best || (overlap == best && distance < nearest)) {
-				c->x = xs[i];
-				c->y = ys[j];
-				best = overlap;
-				nearest = distance;
-			}
+		if (!other) {
+			c->x = x;
+			c->y = y;
+			return;
 		}
+		x = other->x + step;
+		y = other->y + step;
+		if (x > right || y > bottom)
+			return;
 	}
-	free(xs);
-	free(ys);
 }
 
 static void
@@ -868,7 +811,7 @@ switchlayout(Monitor *m, const Layout *layout)
 		} else if (!wasfloating && !c->isfloating) {
 			if (!c->floatvalid) {
 				x = c->x; y = c->y; w = c->w; h = c->h;
-				placefloating(c);
+				placefloating(c, NULL);
 				c->floatx = c->x; c->floaty = c->y;
 				c->floatw = c->w; c->floath = c->h;
 				c->x = x; c->y = y; c->w = w; c->h = h;
