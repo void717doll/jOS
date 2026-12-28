@@ -31,6 +31,10 @@ declare(x, 'XGetWindowProperty', I, D, W, W, L, L, I, W, P(W), P(I), P(W), P(W),
 declare(x, 'XCreateSimpleWindow', W, D, W, I, I, U, U, U, W, W)
 declare(x, 'XSetWindowBackground', I, D, W, W)
 declare(x, 'XClearWindow', I, D, W)
+declare(x, 'XCreateGC', D, D, W, W, D)
+declare(x, 'XSetForeground', I, D, D, W)
+declare(x, 'XDrawPoint', I, D, W, D, I, I)
+declare(x, 'XFreeGC', I, D, D)
 declare(x, 'XGetImage', D, D, W, I, I, U, U, W, I)
 declare(x, 'XGetPixel', W, D, I, I)
 declare(x, 'XDestroyImage', I, D)
@@ -210,8 +214,12 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 drag(left, top, dx, dy)
                 key(0xffeb, False)
 
-            def window(name):
-                win = x.XCreateSimpleWindow(display, root, 10, 10, 240, 160, 0, 0, 0)
+            def window(name, width=240, height=160, floating=False):
+                win = x.XCreateSimpleWindow(display, root, 10, 10, width, height, 0, 0, 0)
+                if floating:
+                    hint = b'dolphin\0dolphin\0'
+                    x.XChangeProperty(display, win, x.XInternAtom(display, b'WM_CLASS', 0),
+                                      31, 8, 0, hint, len(hint))
                 x.XStoreName(display, win, name.encode())
                 protocol = W(x.XInternAtom(display, b'WM_DELETE_WINDOW', 0))
                 x.XSetWMProtocols(display, win, C.byref(protocol), 1)
@@ -262,6 +270,33 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 x.XFlush(display)
                 wait_for(lambda: not find_window(b'dwm-overview'), 'empty overview stayed open')
                 chord(0xffeb, ord('1'))
+                wide = window('wide', 600, 300, floating=True)
+                tall = window('tall', 180, 360, floating=True)
+                wait_for(lambda: focused_window() == tall, 'second preview missing')
+                for win, color in ((wide, 0x558822), (tall, 0x224488)):
+                    x.XSetWindowBackground(display, win, color)
+                    x.XClearWindow(display, win)
+                chord(0xffeb, ord('w'))
+                wait_for(lambda: find_window(b'dwm-overview'), 'second overview did not open')
+                grid = find_window(b'dwm-overview')
+                wait_for(lambda: pixel(700, 384) == 0x558822 and pixel(920, 384) == 0x224488,
+                         'landscape preview did not get more room than the portrait preview')
+                # a full repaint would overwrite this marker on the unchanged preview.
+                time.sleep(0.2)
+                gc = x.XCreateGC(display, grid, 0, None)
+                x.XSetForeground(display, gc, 0xff00ff)
+                x.XDrawPoint(display, grid, gc, 920, 384)
+                x.XFreeGC(display, gc)
+                x.XSetWindowBackground(display, wide, 0x882244)
+                x.XClearWindow(display, wide)
+                x.XFlush(display)
+                wait_for(lambda: pixel(700, 384) == 0x882244, 'changed preview was not repainted')
+                time.sleep(0.25)
+                assert pixel(920, 384) == 0xff00ff, 'idle preview was repainted'
+                chord(0xff1b)
+                wait_for(lambda: not find_window(b'dwm-overview'), 'escape did not dismiss previews')
+                x.XDestroyWindow(display, wide)
+                x.XDestroyWindow(display, tall)
                 x.XChangeProperty(display, root, resource_atom, 31, 8, 0, b'', 0)
                 compositor.terminate()
                 compositor.wait(timeout=3)

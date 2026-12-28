@@ -1,11 +1,10 @@
-#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 #include <X11/Xatom.h>
 #include <X11/Xft/Xft.h>
 #include <X11/Xutil.h>
+#include <X11/extensions/Xdamage.h>
 #include <X11/extensions/Xinerama.h>
 #include <X11/extensions/Xrender.h>
 
@@ -17,6 +16,8 @@ enum { Page = 12 };
 typedef struct {
 	Window win;
 	Picture source;
+	Damage damage;
+	int dirty;
 	int w, h;
 	int x, y, width, height;
 	char label[512];
@@ -25,7 +26,7 @@ typedef struct {
 static Display *dpy;
 static Window root, overlay;
 static Atom clients, title, desktop, active, protocols, deletewin;
-static int searchwidth, bh, padding;
+static int searchwidth, bh, padding, damagebase;
 static Drw *drw;
 static Picture buffer;
 static Clr *normal, *selected;
@@ -79,8 +80,10 @@ loadwindows(void)
 	int oldcount = count;
 	XWindowAttributes attr;
 
-	for (int i = 0; i < count; i++)
+	for (int i = 0; i < count; i++) {
+		XDamageDestroy(dpy, items[i].damage);
 		XRenderFreePicture(dpy, items[i].source);
+	}
 	free(items);
 	items = ecalloc(n + 1, sizeof *items);
 	count = 0;
@@ -93,6 +96,7 @@ loadwindows(void)
 			continue;
 		Preview *p = &items[count];
 		p->win = win;
+		p->damage = XDamageCreate(dpy, win, XDamageReportNonEmpty);
 		p->w = attr.width;
 		p->h = attr.height;
 		XRenderPictureAttributes pa = {.subwindow_mode = IncludeInferiors};
@@ -122,6 +126,10 @@ drawpreview(Preview *p, int focused)
 	                         {0, 0, XDoubleToFixed(1)}}};
 	Clr *scheme = focused ? selected : normal;
 
+	XDamageSubtract(dpy, p->damage, None, None);
+	p->dirty = 0;
+	drw_setscheme(drw, normal);
+	drw_rect(drw, x, y, w, h, 1, 1);
 	drw_setscheme(drw, scheme);
 	drw_text(drw, x, p->y, w - titlebarheight, titlebarheight, padding, p->label, 0);
 	drw_text(drw, x + w - titlebarheight, p->y, titlebarheight, titlebarheight,
@@ -133,44 +141,98 @@ drawpreview(Preview *p, int focused)
 	                 x + (w - pw) / 2, y + (h - ph) / 2, pw, ph);
 }
 
-static void
-layout(void)
+/* try each row length and keep the layout with the most visible image area. */
+static double
+arrangegrid(int cols, int apply)
 {
 	int first = current / Page * Page;
 	int visible = MIN(Page, count - first);
-	int rows, cellh;
+	int rows = (visible + cols - 1) / cols;
+	int cellh = (height - bh - gappx) / rows;
+	int imageh = cellh - gappx - titlebarheight - 2;
+	double area = 0;
 
-	columns = 1;
-	while (columns * columns < visible)
-		columns++;
-	rows = (visible + columns - 1) / columns;
-	cellh = (height - bh - gappx) / rows;
-	for (int i = 0; i < visible; i++) {
-		Preview *p = &items[first + i];
-		int col = i % columns;
-		int ncols = MIN(columns, visible - i + col);
-		int span = width - gappx;
-		p->x = gappx + col * span / ncols;
-		p->y = gappx + i / columns * cellh;
-		p->width = (col + 1) * span / ncols - p->x;
-		p->height = cellh - gappx;
+	if (imageh < 24)
+		return 0;
+	for (int row = 0; row < rows; row++) {
+		int start = first + row * cols;
+		int n = MIN(cols, first + visible - start);
+		int space = width - (n + 1) * gappx;
+		int minimum = 3 * titlebarheight;
+		if (space < n * minimum)
+			return 0;
+		double weights[Page], total = 0;
+		int x = gappx;
+
+		for (int j = 0; j < n; j++) {
+			Preview *p = &items[start + j];
+			double aspect = (double)p->w / p->h;
+			weights[j] = MAX(0.5, MIN(aspect, 2.5));
+			total += weights[j];
+		}
+		for (int j = 0; j < n; j++) {
+			Preview *p = &items[start + j];
+			int w = j == n - 1 ? space : space * weights[j] / total + 0.5;
+			w = MAX(minimum, MIN(w, space - (n - j - 1) * minimum));
+			double scale = MIN((double)(w - 2) / p->w, (double)imageh / p->h);
+			area += scale * p->w * scale * p->h;
+			if (apply) {
+				p->x = x;
+				p->y = gappx + row * cellh;
+				p->width = w;
+				p->height = cellh - gappx;
+			}
+			space -= w;
+			x += w + gappx;
+			total -= weights[j];
+		}
 	}
+	return area;
+}
+
+static int
+layout(void)
+{
+	int visible = MIN(Page, count - current / Page * Page);
+	double best = 0;
+
+	for (int cols = 1; cols <= visible; cols++) {
+		double area = arrangegrid(cols, 0);
+		if (area > best) {
+			best = area;
+			columns = cols;
+		}
+	}
+	return best > 0 && arrangegrid(columns, 1) > 0;
 }
 
 static void
-draw(void)
+draw(int full, int previous)
 {
 	int first = current / Page * Page;
 	char position[32];
 
 	drw_setscheme(drw, normal);
-	drw_rect(drw, 0, 0, width, height, 1, 1);
-	snprintf(position, sizeof position, "%d/%d", current + 1, count);
-	drw_text(drw, 0, height - bh, width - searchwidth, bh, padding, position, 0);
-	drw_text(drw, width - searchwidth, height - bh, searchwidth, bh, padding, "search", 0);
-	for (int i = first; i < MIN(count, first + Page); i++)
-		drawpreview(&items[i], i == current);
-	drw_map(drw, overlay, 0, 0, width, height);
+	if (full)
+		drw_rect(drw, 0, 0, width, height, 1, 1);
+	if (full || previous != current) {
+		snprintf(position, sizeof position, "%d/%d", current + 1, count);
+		drw_text(drw, 0, height - bh, width - searchwidth, bh, padding, position, 0);
+		drw_text(drw, width - searchwidth, height - bh, searchwidth, bh, padding, "search", 0);
+		if (!full)
+			drw_map(drw, overlay, 0, height - bh, width, bh);
+	}
+	for (int i = first; i < MIN(count, first + Page); i++) {
+		Preview *p = &items[i];
+		int focuschanged = previous != current && (i == previous || i == current);
+		if (!full && !p->dirty && !focuschanged)
+			continue;
+		drawpreview(p, i == current);
+		if (!full)
+			drw_map(drw, overlay, p->x, p->y, p->width, p->height);
+	}
+	if (full)
+		drw_map(drw, overlay, 0, 0, width, height);
 }
 
 static int
@@ -216,33 +278,46 @@ request(int close)
 static int
 run(void)
 {
-	struct pollfd fd = {.fd = ConnectionNumber(dpy), .events = POLLIN};
-	int reload = 1;
+	int reload = 1, previous = -1;
 
 	for (;;) {
 		if (reload) {
 			if (!loadwindows())
 				return 0;
-			layout();
-			reload = 0;
+			if (!layout())
+				return 1;
 		}
-		draw();
-		/* avoid repainting at the mouse reporting rate. */
-		nanosleep(&(struct timespec){.tv_nsec = 25000000}, NULL);
-		if (!XPending(dpy))
-			poll(&fd, 1, 100);
-		while (XPending(dpy)) {
+		draw(reload || previous / Page != current / Page, previous);
+		previous = current;
+		reload = 0;
+		do {
 			XEvent e;
 			XNextEvent(dpy, &e);
-			if (e.type == DestroyNotify || e.type == ConfigureNotify ||
-			    (e.type == PropertyNotify && e.xproperty.atom == clients)) {
+			if (e.type == damagebase + XDamageNotify) {
+				XDamageNotifyEvent *damage = (XDamageNotifyEvent *)&e;
+				for (int i = 0; i < count; i++)
+					if (items[i].damage == damage->damage)
+						items[i].dirty = 1;
+			} else if (e.type == Expose) {
+				drw_map(drw, overlay, e.xexpose.x, e.xexpose.y, e.xexpose.width, e.xexpose.height);
+			} else if (e.type == DestroyNotify ||
+			           (e.type == PropertyNotify && e.xproperty.atom == clients)) {
 				reload = 1;
+			} else if (e.type == ConfigureNotify) {
+				for (int i = 0; i < count; i++)
+					if (items[i].win == e.xconfigure.window &&
+					    (items[i].w != e.xconfigure.width || items[i].h != e.xconfigure.height))
+						reload = 1;
 			} else if (e.type == PropertyNotify && !reload &&
 			           (e.xproperty.atom == title || e.xproperty.atom == desktop)) {
-				for (int i = 0; i < count; i++)
-					if (items[i].win == e.xproperty.window)
+				for (int i = 0; i < count; i++) {
+					if (items[i].win == e.xproperty.window) {
 						setlabel(&items[i]);
+						items[i].dirty = 1;
+					}
+				}
 			} else if (e.type == KeyPress) {
+				int page = current / Page;
 				KeySym key = XLookupKeysym(&e.xkey, 0);
 				if (key == XK_Escape || (key == XK_w && (e.xkey.state & Mod4Mask)))
 					return 0;
@@ -261,7 +336,8 @@ run(void)
 				if (key == XK_Next) current = MIN(count - 1, current + Page);
 				if (key == XK_Prior) current = MAX(0, current - Page);
 				current = (current + count) % count;
-				layout();
+				if (current / Page != page && !layout())
+					return 1;
 			} else if (e.type == ButtonPress || e.type == MotionNotify) {
 				int x = e.type == MotionNotify ? e.xmotion.x : e.xbutton.x;
 				int y = e.type == MotionNotify ? e.xmotion.y : e.xbutton.y;
@@ -271,7 +347,8 @@ run(void)
 					return 1;
 				if (button == Button4 || button == Button5) {
 					current = button == Button4 ? MAX(0, current - Page) : MIN(count - 1, current + Page);
-					layout();
+					if (!layout())
+						return 1;
 					continue;
 				}
 				if (index < 0) {
@@ -289,7 +366,7 @@ run(void)
 					return 0;
 				}
 			}
-		}
+		} while (XPending(dpy));
 	}
 }
 
@@ -298,7 +375,7 @@ main(int argc, char **argv)
 {
 	XSetWindowAttributes attrs = {.override_redirect = True,
 		.event_mask = ExposureMask | ButtonPressMask | PointerMotionMask | KeyPressMask};
-	int screen, x = 0, y = 0, n;
+	int screen, x = 0, y = 0, n, damageerror;
 	char manager[64];
 
 	if (!(dpy = XOpenDisplay(NULL)))
@@ -306,7 +383,8 @@ main(int argc, char **argv)
 	screen = DefaultScreen(dpy);
 	root = RootWindow(dpy, screen);
 	snprintf(manager, sizeof manager, "_NET_WM_CM_S%d", screen);
-	if (!XGetSelectionOwner(dpy, XInternAtom(dpy, manager, False)))
+	if (!XGetSelectionOwner(dpy, XInternAtom(dpy, manager, False)) ||
+	    !XDamageQueryExtension(dpy, &damagebase, &damageerror))
 		return 1;
 	width = DisplayWidth(dpy, screen);
 	height = DisplayHeight(dpy, screen);
@@ -321,8 +399,6 @@ main(int argc, char **argv)
 		}
 		XFree(screens);
 	}
-	if (width < 400 || height < 300)
-		return 1;
 	clients = XInternAtom(dpy, "_NET_CLIENT_LIST", False);
 	active = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False);
 	desktop = XInternAtom(dpy, "_NET_WM_DESKTOP", False);
