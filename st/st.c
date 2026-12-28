@@ -1773,6 +1773,8 @@ tsetmode(int priv, int set, const int *args, int narg)
           break;
 				tcursor((set) ? CURSOR_SAVE : CURSOR_LOAD);
 				break;
+			case 2026: /* ignore synchronized output markers from terminal apps */
+				break;
 			case 2004: /* 2004: bracketed paste mode */
 				xsetmode(set, MODE_BRCKTPASTE);
 				break;
