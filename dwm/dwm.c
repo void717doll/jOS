@@ -97,8 +97,6 @@ typedef struct {
 } Button;
 
 typedef struct Monitor Monitor;
-enum { Ungrouped, Dolphin, Mpv, GroupCount };
-static const char *groupnames[] = { "", "dolphin", "mpv" };
 typedef struct Client Client;
 struct Client {
 	char name[256];
@@ -113,8 +111,9 @@ struct Client {
 	int ishidden, snapmode, savedfloating;
 	int savedx, savedy, savedw, savedh;
 	int floatx, floaty, floatw, floath, floatvalid, alwaysfloating, ismpv, isark;
-	int titlex, titlew, group;
-	char grouplabel[32];
+	int titlex, titlew, groupcount;
+	XrmQuark group;
+	char grouplabel[128];
 	const char *barlabel;
 	unsigned int tags;
 	int isfixed, isfloating, isurgent, neverfocus, oldstate, isfullscreen;
@@ -411,9 +410,11 @@ applyrules(Client *c)
 	instance = ch.res_name  ? ch.res_name  : broken;
 	c->ismpv = !strcmp(class, "mpv") || !strcmp(class, "Mpv") || !strcmp(instance, "mpv");
 	if (c->ismpv)
-		c->group = Mpv;
-	else if (!strcmp(class, "dolphin") || !strcmp(class, "Dolphin") || !strcmp(class, "org.kde.dolphin"))
-		c->group = Dolphin;
+		c->group = XrmStringToQuark("mpv");
+	else if (!strcmp(class, "Dolphin") || !strcmp(class, "org.kde.dolphin"))
+		c->group = XrmStringToQuark("dolphin");
+	else if (ch.res_class && *ch.res_class && (strcmp(class, "tabbed") || strcmp(instance, "dwm-tabs")))
+		c->group = XrmStringToQuark(class);
 	c->isark = !strcmp(class, "ark") || !strcmp(class, "Ark") || !strcmp(instance, "ark");
 
 	for (i = 0; i < LENGTH(rules); i++) {
@@ -613,7 +614,7 @@ buttonpress(XEvent *e)
 			click = ClkWinTitle;
 			for (c = selmon->clients; c; c = c->next)
 				if (c->titlew > 0 && ev->x >= c->titlex && ev->x < c->titlex + c->titlew) {
-					if (c->group && c->barlabel != c->name) {
+					if (c->groupcount > 1) {
 						if (ev->button == Button3) {
 							groupmenu(c);
 							return;
@@ -1057,11 +1058,12 @@ drawbar(Monitor *m)
 	int boxs = drw->fonts->h / 9;
 	int boxw = drw->fonts->h / 6 + 2;
 	unsigned int i, occ = 0, urg = 0, n = 0;
-	Client *c, *leaders[GroupCount] = {0};
-	int counts[GroupCount] = {0};
+	Client *c, *leader;
 
-	for (c = m->clients; c; c = c->next)
-		c->titlew = 0;
+	for (c = m->clients; c; c = c->next) {
+		c->titlew = c->groupcount = 0;
+		c->barlabel = NULL;
+	}
 	if (!m->showbar)
 		return;
 
@@ -1072,27 +1074,31 @@ drawbar(Monitor *m)
 	}
 
 	for (c = m->clients; c; c = c->next) {
-		c->barlabel = NULL;
-		if (ISTAGVISIBLE(c) && !istabgroup(c)) {
-			if (!c->group) {
-				c->barlabel = c->name;
-				n++;
-			} else {
-				counts[c->group]++;
-				if (!leaders[c->group] || c == m->sel)
-					leaders[c->group] = c;
-			}
-		}
 		occ |= c->tags;
 		if (c->isurgent)
 			urg |= c->tags;
-	}
-	for (int i = 1; i < GroupCount; i++) {
-		if (!(c = leaders[i]))
+		if (!ISTAGVISIBLE(c) || istabgroup(c))
 			continue;
-		n++;
-		snprintf(c->grouplabel, sizeof c->grouplabel, "%s (%d)", groupnames[i], counts[i]);
-		c->barlabel = counts[i] > 1 ? c->grouplabel : c->name;
+		leader = c;
+		if (c->group) {
+			if (m->sel && m->sel->group == c->group)
+				leader = m->sel;
+			else
+				for (leader = m->clients; leader != c; leader = leader->next)
+					if (leader->group == c->group && leader->groupcount)
+						break;
+		}
+		if (++leader->groupcount == 1) {
+			leader->barlabel = leader->name;
+			n++;
+		}
+	}
+	for (c = m->clients; c; c = c->next) {
+		if (c->groupcount < 2)
+			continue;
+		snprintf(c->grouplabel, sizeof c->grouplabel, "%.110s (%d)",
+		         XrmQuarkToString(c->group), c->groupcount);
+		c->barlabel = c->grouplabel;
 	}
 	x = 0;
 	for (i = 0; i < LENGTH(tags); i++) {
@@ -1797,6 +1803,7 @@ propertynotify(XEvent *e)
 		default: break;
 		case XA_WM_TRANSIENT_FOR:
 			 if (XGetTransientForHint(dpy, c->win, &trans) && wintoclient(trans)) {
+				 c->group = NULLQUARK;
 				 c->alwaysfloating = c->isfloating = 1;
 				 arrange(c->mon);
 			 }
@@ -3130,8 +3137,10 @@ updatewindowtype(Client *c)
 
 	if (state == netatom[NetWMFullscreen])
 		setfullscreen(c, 1);
-	if (wtype == netatom[NetWMWindowTypeDialog])
+	if (wtype == netatom[NetWMWindowTypeDialog]) {
+		c->group = NULLQUARK;
 		c->alwaysfloating = c->isfloating = 1;
+	}
 }
 
 void

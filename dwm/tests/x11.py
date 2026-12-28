@@ -216,10 +216,11 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 drag(left, top, dx, dy)
                 key(0xffeb, False)
 
-            def window(name, width=240, height=160, floating=False):
+            def window(name, width=240, height=160, floating=False, app=None):
                 win = x.XCreateSimpleWindow(display, root, 10, 10, width, height, 0, 0, 0)
-                if floating:
-                    hint = b'dolphin\0dolphin\0'
+                if floating or app:
+                    app = app or 'dolphin'
+                    hint = f'{app}\0{app}\0'.encode()
                     x.XChangeProperty(display, win, x.XInternAtom(display, b'WM_CLASS', 0),
                                       31, 8, 0, hint, len(hint))
                 x.XStoreName(display, win, name.encode())
@@ -363,35 +364,36 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 compositor.terminate()
                 compositor.wait(timeout=3)
                 print('frozen previews, inline search and close button: passed')
-            chord(0xffeb, ord('2'))
-            remote = window('remote', floating=True)
-            wait_for(lambda: focused_window() == remote, 'remote window missing')
-            chord(0xffeb, ord('1'))
-            older = window('older', floating=True)
-            unrelated = window('unrelated')
-            newest = window('newest', floating=True)
-            wait_for(lambda: focused_window() == newest, 'newest window missing')
-            x.XDestroyWindow(display, newest)
-            x.XFlush(display)
-            wait_for(lambda: focused_window() == older, 'close skipped the next dolphin window')
-            newest = window('newest', floating=True)
-            wait_for(lambda: focused_window() == newest, 'second dolphin missing')
-            test.XTestFakeMotionEvent(display, 0, 420, 757, 0)
-            test.XTestFakeButtonEvent(display, 3, True, 0)
-            test.XTestFakeButtonEvent(display, 3, False, 0)
-            x.XFlush(display)
-            wait_for(menu_visible, 'taskbar group menu missing')
-            chord(0xff54)
-            chord(0xff0d)
-            event = C.create_string_buffer(192)
-            for win in (older, newest):
-                wait_for(lambda: x.XCheckTypedWindowEvent(display, win, 33, event),
-                         'group close missed dolphin')
-            for win in (remote, unrelated):
-                assert not x.XCheckTypedWindowEvent(display, win, 33, event), 'group close leaked'
-            for win in (older, newest, unrelated, remote):
-                x.XDestroyWindow(display, win)
-            x.XFlush(display)
+            for app in ('dolphin', 'Editor'):
+                chord(0xffeb, ord('2'))
+                remote = window('remote', app=app)
+                wait_for(lambda: focused_window() == remote, 'remote window missing')
+                chord(0xffeb, ord('1'))
+                older = window('older', app=app)
+                unrelated = window('unrelated', app='Other')
+                newest = window('newest', app=app)
+                wait_for(lambda: focused_window() == newest, 'newest window missing')
+                x.XDestroyWindow(display, newest)
+                x.XFlush(display)
+                wait_for(lambda: focused_window() == older, 'close skipped the next matching window')
+                newest = window('newest', app=app)
+                wait_for(lambda: focused_window() == newest, 'second matching window missing')
+                test.XTestFakeMotionEvent(display, 0, 420, 757, 0)
+                test.XTestFakeButtonEvent(display, 3, True, 0)
+                test.XTestFakeButtonEvent(display, 3, False, 0)
+                x.XFlush(display)
+                wait_for(menu_visible, 'taskbar group menu missing')
+                chord(0xff54)
+                chord(0xff0d)
+                event = C.create_string_buffer(192)
+                for win in (older, newest):
+                    wait_for(lambda: x.XCheckTypedWindowEvent(display, win, 33, event),
+                             'group close missed a matching window')
+                for win in (remote, unrelated):
+                    assert not x.XCheckTypedWindowEvent(display, win, 33, event), 'group close leaked'
+                for win in (older, newest, unrelated, remote):
+                    x.XDestroyWindow(display, win)
+                x.XFlush(display)
             first, second = window('first'), window('second')
             wait_for(lambda: len(prop(root, '_NET_CLIENT_LIST')) == 2, 'startup windows were not managed')
             wait_for(lambda: prop(root, '_NET_ACTIVE_WINDOW') == [second], 'startup focus stalled')

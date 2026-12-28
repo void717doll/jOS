@@ -95,7 +95,7 @@ automatic mounting are outside this port.
 | `super+shift+q` | close the focused window |
 
 floating windows open centered and cascade when they would hide another window.
-dolphin and mpv windows group by app on each workspace. left-click to cycle,
+windows with the same app class group on each workspace. left-click to cycle,
 right-click for close all. closing the focused window raises the next visible
 window in its group.
 
