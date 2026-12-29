@@ -372,12 +372,6 @@ draw(int full, int previous)
 		drw_setscheme(drw, selected);
 		drw_text(drw, searchx, searchy, searchwidth, bh, padding,
 		         *query ? query : searching ? "search…" : "search windows", 0);
-		if (!count) {
-			drw_setscheme(drw, normal);
-			const char *empty = "no matching windows";
-			drw_text(drw, 0, height / 2, width, bh,
-			         (width - drw_fontset_getwidth(drw, empty)) / 2, empty, 0);
-		}
 	}
 	if (full || previous != current) {
 		snprintf(position, sizeof position, "%d/%d",
