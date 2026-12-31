@@ -19,7 +19,10 @@ with tempfile.TemporaryDirectory(prefix='dwm-bluetooth-') as directory:
     bindir = root / 'bin'
     bindir.mkdir()
     helper = bindir / 'dwm-bluetooth'
-    shutil.copy2(project / 'scripts' / 'dwm-bluetooth', helper)
+    radios = root / 'radios'
+    switch = root / 'switch'
+    source = (project / 'scripts' / 'dwm-bluetooth').read_text()
+    script(helper, source.replace('/sys/class/rfkill', str(radios)).replace('/dev/rfkill', str(switch)))
     shutil.copy2(project / 'scripts' / 'dwm-action', bindir / 'dwm-action')
     trace, menus, choices, state = [root / name for name in ('trace', 'menus', 'choices', 'state')]
     address = 'AA:BB:CC:DD:EE:FF'
@@ -38,7 +41,7 @@ with open(os.environ['TRACE'], 'a') as out:
 if os.environ.get('FAIL') in a:
     sys.exit(1)
 if a == ['show']:
-    if os.environ.get('NO_CONTROLLER'):
+    if os.environ.get('NO_CONTROLLER') and not Path('switch').exists():
         print('No default controller available')
     else:
         print('Controller 00:11:22:33:44:55')
@@ -157,5 +160,17 @@ path.write_text(json.dumps(choices))
     assert result.returncode == 0 and calls[-1] == ['power', 'off']
     for values in ({'FAIL': 'show'}, {'FAIL': 'devices'}, {'NO_CONTROLLER': 'yes'}):
         assert run(**values)[0].returncode != 0
+
+    radio = radios / 'rfkill0'
+    radio.mkdir(parents=True)
+    (radio / 'type').write_text('bluetooth')
+    (radio / 'soft').write_text('1')
+    result, calls = run(args=['--status'], NO_CONTROLLER='yes', FAIL='show')
+    assert result.stdout == ' off\n' and not switch.exists()
+    result, calls = run([None], NO_CONTROLLER='yes')
+    assert result.returncode == 0 and not switch.exists()
+    result, calls = run(['enable bluetooth', None], NO_CONTROLLER='yes', powered='no')
+    assert result.returncode == 0 and ['power', 'on'] in calls
+    assert switch.read_bytes() == bytes([0, 0, 0, 0, 2, 3, 0, 0])
 
 print('bluetooth menus, pairing prompts, device actions, scanning, power, cancellation and errors: passed (commands mocked)')
