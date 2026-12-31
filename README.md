@@ -68,7 +68,7 @@ are linux-only.
 | `super+space` | launch an app with dmenu |
 | `super+f` | open dolphin |
 | `super+v` | open clipboard history |
-| `super+n` / `super+shift+n` | wi-fi / bluetooth |
+| `super+n` / `super+shift+n` | wi-fi / bluetooth audio |
 | `super+shift+l` / `super+shift+w` | choose a theme / wallpaper |
 | `super+shift+k` | pick and copy a color |
 | `super+shift+y` / `super+shift+r` | take a screenshot / toggle recording |

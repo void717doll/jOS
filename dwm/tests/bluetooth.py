@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory(prefix='dwm-bluetooth-') as directory:
     trace, menus, choices, state = [root / name for name in ('trace', 'menus', 'choices', 'state')]
     address = 'AA:BB:CC:DD:EE:FF'
     name = 'headphones $(touch should-not-exist)'
-    label = f'{name} [{address}]'
+    label = f'pair  {name} [{address}]'
     env = dict(os.environ, PATH=f'{bindir}:/usr/bin:/bin', TRACE=str(trace), MENUS=str(menus),
                CHOICES=str(choices), STATE=str(state), DEVICE_NAME=name, ADDRESS=address)
     script(bindir / 'bluetoothctl', '''#!/usr/bin/env python3
@@ -47,18 +47,20 @@ if a == ['show']:
         print('Controller 00:11:22:33:44:55')
         print('Alias: Powered: yes')
         print('Powered: ' + s['powered'])
-elif a == ['devices']:
-    print('Device ' + os.environ['ADDRESS'] + ' ' + os.environ['DEVICE_NAME'])
+elif a in (['devices'], ['devices', 'Paired']):
+    if len(a) == 1 or s['paired'] == 'yes':
+        print('Device ' + os.environ['ADDRESS'] + ' ' + os.environ['DEVICE_NAME'])
     print('Device 11:22:33:44:55:66 ' + os.environ['DEVICE_NAME'])
     print('Device invalid ignored')
+elif a == ['info', '11:22:33:44:55:66']:
+    print('Icon: input-keyboard')
 elif a == ['info', os.environ['ADDRESS']]:
+    print(os.environ.get('AUDIO', 'Icon: audio-headphones'))
     print('Name: ' + os.environ['DEVICE_NAME'])
     for prop in ('paired', 'connected', 'trusted'):
         print(prop.capitalize() + ': ' + s[prop])
-elif a == ['--agent', 'KeyboardDisplay']:
-    assert sys.stdin.readline().strip() == 'pair ' + os.environ['ADDRESS']
-    assert sys.stdin.readline().strip() == 'yes'
-    assert sys.stdin.readline().strip() == 'quit'
+elif a == ['--agent', 'NoInputNoOutput', 'pair', os.environ['ADDRESS']]:
+    assert s['paired'] == 'no'
     if not os.environ.get('PAIR_CANCEL'):
         s['paired'] = 'yes'
 elif a[0] == 'power':
@@ -87,7 +89,6 @@ if not choices or choices[0] is None:
 print(choices.pop(0))
 path.write_text(json.dumps(choices))
 ''')
-    script(bindir / 'st', '#!/bin/sh\n[ "$1" = -e ] || exit 1\nshift\nexec "$@"\n')
     script(bindir / 'dunstify', '#!/bin/sh\nexit 0\n')
 
     def run(selections=(), args=(), **values):
@@ -99,7 +100,7 @@ path.write_text(json.dumps(choices))
                                    {'powered': values.pop('powered', 'yes')}))
         command = [helper, *args] if args else [bindir / 'dwm-action', 'bluetooth']
         result = subprocess.run(command, env=dict(env, **values), cwd=root,
-                                input='yes\nquit\n', capture_output=True, text=True, timeout=5)
+                                capture_output=True, text=True, timeout=5)
         return result, [json.loads(line) for line in trace.read_text().splitlines()]
 
     for powered, text, color in (('yes', 'on', 4), ('no', 'off', 5)):
@@ -113,49 +114,40 @@ path.write_text(json.dumps(choices))
         assert result.returncode == 0 and result.stdout == '\x18\x05 n/a\x19\x01\n'
         assert not result.stderr and not menus.read_text()
 
-    result, calls = run([label, 'pair and connect'])
+    scan = 'scan for audio devices'
+    pair = ['--agent', 'NoInputNoOutput', 'pair', address]
+    result, calls = run([scan, label])
     assert result.returncode == 0, result.stderr
-    assert ['--agent', 'KeyboardDisplay'] in calls
+    assert ['--timeout', '8', 'scan', 'on'] in calls and pair in calls
     assert calls[-2:] == [['trust', address], ['connect', address]]
-    assert json.loads(state.read_text())['paired'] == 'yes'
     assert not (root / 'should-not-exist').exists()
-    first_menu = json.loads(menus.read_text().splitlines()[0])
-    assert first_menu == [label, f'{name} [11:22:33:44:55:66]',
-                          'scan for devices', 'disable bluetooth', 'advanced']
-    result, calls = run([label, 'pair and connect'], PAIR_CANCEL='yes')
+    assert [json.loads(line) for line in menus.read_text().splitlines()] == [
+        [scan, 'disable bluetooth'], [label, scan]]
+    result, calls = run([label], args=['--scan'], PAIR_CANCEL='yes')
     assert result.returncode != 0
     assert ['trust', address] not in calls and ['connect', address] not in calls
-    result, calls = run(args=['--pair', address], paired='yes')
-    assert result.returncode == 0 and ['--agent', 'KeyboardDisplay'] not in calls
-    assert run(args=['--pair', 'invalid'])[0].returncode != 0
+    assert run([scan], FAIL='scan')[0].returncode != 0
 
-    # device names must not be mistaken for connection or pairing properties.
-    misleading_name = 'speaker Connected: yes Paired: yes Trusted: yes'
-    result, calls = run([f'{misleading_name} [{address}]', 'pair and connect'],
-                        DEVICE_NAME=misleading_name)
-    assert result.returncode == 0 and ['--agent', 'KeyboardDisplay'] in calls
-    device_menu = json.loads(menus.read_text().splitlines()[1])
-    assert device_menu == ['pair and connect', 'trust', 'forget']
-
-    for action, values in (('connect', {'paired': 'yes'}), ('disconnect', {'connected': 'yes'}),
-                           ('trust', {}), ('untrust', {'trusted': 'yes'})):
-        result, calls = run([label, action], **values)
+    for action, connected in [('connect', 'no'), ('disconnect', 'yes')]:
+        selection = [f'{action}  {name}']
+        result, calls = run(selection, paired='yes', connected=connected,
+                            AUDIO='UUID: Audio Sink (0000110b-0000-1000-8000-00805f9b34fb)')
         assert result.returncode == 0 and calls[-1] == [action, address]
-        result, calls = run([label, action], FAIL=action, **values)
-        assert result.returncode != 0
-    result, calls = run([label, 'forget', 'forget'], paired='yes')
+        assert pair not in calls and ['devices', 'Paired'] in calls
+        if action == 'connect':
+            assert ['trust', address] in calls
+        assert run(selection, FAIL=action, paired='yes', connected=connected)[0].returncode != 0
+
+    forget = ['forget a device', f'forget  {name} [{address}]']
+    result, calls = run(forget + ['forget'], paired='yes')
     assert result.returncode == 0 and calls[-1] == ['remove', address]
-    for selections in ([], [''], ['arbitrary'], [label, None], [label, 'forget', 'cancel']):
-        result, calls = run(selections)
+    for selections in ([], [''], ['arbitrary'], forget + ['cancel']):
+        result, calls = run(selections, paired='yes')
         assert result.returncode == 0
         assert all(call[0] in ('show', 'devices', 'info') for call in calls)
-    result, calls = run(['scan for devices', None])
-    assert result.returncode == 0 and ['--timeout', '8', 'scan', 'on'] in calls
-    assert calls.count(['devices']) == 2
-    assert run(['scan for devices'], FAIL='scan')[0].returncode != 0
     result, calls = run(['enable bluetooth', None], powered='no')
     assert result.returncode == 0 and ['power', 'on'] in calls
-    assert json.loads(menus.read_text().splitlines()[0]) == ['enable bluetooth', 'advanced']
+    assert json.loads(menus.read_text().splitlines()[0]) == ['enable bluetooth']
     result, calls = run(['disable bluetooth'])
     assert result.returncode == 0 and calls[-1] == ['power', 'off']
     for values in ({'FAIL': 'show'}, {'FAIL': 'devices'}, {'NO_CONTROLLER': 'yes'}):
@@ -173,4 +165,4 @@ path.write_text(json.dumps(choices))
     assert result.returncode == 0 and ['power', 'on'] in calls
     assert switch.read_bytes() == bytes([0, 0, 0, 0, 2, 3, 0, 0])
 
-print('bluetooth menus, pairing prompts, device actions, scanning, power, cancellation and errors: passed (commands mocked)')
+print('bluetooth audio menus, pairing, device actions, scanning, power, cancellation and errors: passed (commands mocked)')
