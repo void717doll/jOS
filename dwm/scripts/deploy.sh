@@ -101,7 +101,7 @@ if [ "$dependencies" = true ]; then
 			libfontconfig1-dev libxrender-dev bash util-linux udev udisks2 libglib2.0-bin dbus-x11 dunst picom redshift xwallpaper \
 			x11-utils x11-xserver-utils xinput xinit xauth xserver-xorg-core fonts-dejavu-core fontconfig \
 			network-manager bluez lxpolkit iputils-ping \
-			pipewire pipewire-pulse pipewire-alsa wireplumber power-profiles-daemon \
+			pipewire pipewire-pulse pipewire-alsa libspa-0.2-bluetooth wireplumber power-profiles-daemon \
 			pulseaudio-utils sound-theme-freedesktop brightnessctl copyq xss-lock flameshot ffmpeg slop xclip wmctrl curl unicode-data \
 			vim dolphin qt5-gtk-platformtheme qt6-gtk-platformtheme kde-style-breeze xdg-desktop-portal-gtk gimp mpv nextcloud-desktop gnome-keyring libpam-gnome-keyring
 		;;
