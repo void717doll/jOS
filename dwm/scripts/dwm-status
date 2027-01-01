@@ -160,9 +160,11 @@ status() {
 		fi
 	fi
 	if [ "${1:-}" = color ]; then
-		printf "\\017%s\\020   \\001%s %s\\001   \\001%s %s\\001   %s   %s   \\032%s\\033%s%s%s   \\026%s %s\\027\n" \
-			"$battery_text" "$audio_icon" "$audio_text" "$light_icon" "$light_text" "$wifi" "$bluetooth" "$weather" "$notification_text" "$updates" "$awake" "$clock_icon" \
-			"$(date '+%m/%d/%Y %I:%M %p' | tr '[:upper:]' '[:lower:]')"
+		local clock
+		printf -v clock '%(%I:%M %P)T' -1
+		printf '\017%s\020 \001%s %s\001 \001%s %s\001 %s %s \032%s\033%s%s%s  \026%s\027 \n' \
+			"$battery_text" "$audio_icon" "$audio_text" "$light_icon" "$light_text" "$wifi" "$bluetooth" "$weather" \
+			"${notification_text#  }" "${updates#  }" "${awake#  }" "$clock"
 	else
 		battery
 		bluetooth=$("$bindir/dwm-bluetooth" --status)

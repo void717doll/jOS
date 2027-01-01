@@ -117,10 +117,10 @@ int main(void)
 
 	event.xresizerequest = (XResizeRequestEvent){.window = 401, .width = 64, .height = 32};
 	resizerequest(&event);
-	assert(widths[401] == 48 && heights[401] == 24 && widths[100] == 948);
+	assert(widths[401] == 36 && heights[401] == 18 && widths[100] == 954);
 	event.xresizerequest.height = 0;
 	resizerequest(&event);
-	assert(widths[401] == 96);
+	assert(widths[401] == 72);
 	iconflags = 0;
 	event.xproperty = (XPropertyEvent){.window = 401, .atom = xatom[XembedInfo]};
 	propertynotify(&event);
@@ -135,7 +135,7 @@ int main(void)
 	selmon = &second;
 	drawbars();
 	assert(layoutx == (8 + 2 * barpad) * LENGTH(tags));
-	assert(widths[100] == 1000 && widths[101] == 700 && positions[400] == 700);
+	assert(widths[100] == 1000 && widths[101] == 718 && positions[400] == 718);
 	second.showbar = 0;
 	updatesystray();
 	assert(!mapped[400]);

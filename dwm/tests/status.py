@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import os
+import re
 from pathlib import Path
 import subprocess
 import json
@@ -8,6 +9,10 @@ import tempfile
 import shutil
 
 project = Path(__file__).resolve().parents[1]
+
+
+def check_clock(bar):
+    assert re.search(r'\x16\d\d:\d\d [ap]m\x17', bar)
 
 
 def script(path, body):
@@ -138,8 +143,8 @@ esac
     assert Path(str(trace) + '.sound').read_text().strip().endswith('power-unplug.oga')
     run('--refresh', MUTE='yes')
     bar = Path(str(trace) + '.bar').read_text()
-    assert '   \x01 30%\x01   ' in bar
-    assert '\x0f\x01 \x0473%\x01\x10   \x01 muted\x01' in bar
+    assert ' \x01 30%\x01 ' in bar
+    assert '\x0f\x01 \x0473%\x01\x10 \x01 muted\x01' in bar
     assert '\x18\x04 on\x19\x01' in bar
     run('--refresh', POWER_PROFILE='power-saver')
     assert '\x0f\x02 \x0473%\x01\x10' in Path(str(trace) + '.bar').read_text()
@@ -164,7 +169,7 @@ esac
         timestamp = str(2000 + frame * 2)
         assert run('--once', MUTE='yes', TEST_TIME=timestamp).startswith(f'{icon} 73%    muted   ')
         run('--refresh', TEST_TIME=timestamp)
-        assert f'\x0f\x01{icon} \x0473%\x01\x10   ' in Path(str(trace) + '.bar').read_text()
+        assert f'\x0f\x01{icon} \x0473%\x01\x10 ' in Path(str(trace) + '.bar').read_text()
     (battery / 'status').write_text('Discharging\n')
     assert run('--once', TEST_TIME='2000').startswith(' 73%   ')
     (battery / 'status').write_text('Full\n')
@@ -178,12 +183,12 @@ esac
     run('--refresh', TEST_TIME='2000')
     bar = Path(str(trace) + '.bar').read_text()
     assert '\x01 \x0473%\x01' in bar
-    assert '\x01 \x034%\x01\x10   ' in bar
+    assert '\x01 \x034%\x01\x10 ' in bar
     (second / 'present').write_text('0\n')
     (battery / 'present').write_text('0\n')
     assert run('--once').startswith('   ')
 
-    assert '\x16 10/05/2026 09:07 pm\x17' in bar
+    check_clock(bar)
     for value, color in ((0, 3), (10, 3), (11, 2), (25, 2), (26, 6), (50, 6), (51, 4), (100, 4)):
         (battery / 'present').write_text('1\n')
         (battery / 'capacity').write_text(str(value))
@@ -205,7 +210,7 @@ esac
         assert f'string:x-dunst-stack-tag:dwm-{category}' in args
         assert f'int:value:{value}' in args and args[-1] == label
         assert args[args.index('-t') + 1] == '1500'
-        assert '10/05/2026 09:07 pm' in Path(str(trace) + '.bar').read_text()
+        check_clock(Path(str(trace) + '.bar').read_text())
     for sink, port, label in [
         ('built-in', 'analog-output-speaker', 'speakers: 50%'),
         ('built-in', 'analog-output-headphones', 'headphones: 50%'),
@@ -426,6 +431,9 @@ with open(os.environ['BAR_LOG'], 'a') as output:
 
     try:
         wait_bar('\x01 \x0460%', 3)
+        rendered = json.loads(bar_log.read_text().splitlines()[-1])
+        check_clock(rendered)
+        assert "\x10 \x01" in rendered
         (battery / 'capacity').write_text('5\n')
         os.write(event_fd, b'power_supply\n')
         wait_bar('\x02 \x035%\x01')

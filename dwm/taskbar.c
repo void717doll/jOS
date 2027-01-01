@@ -1,4 +1,5 @@
 static Atom netwmicon;
+static Fnt *countfont;
 static Window hoverclient, previewwin;
 static Window previewitems[4];
 static int previewcount, previewwidth;
@@ -24,7 +25,7 @@ static void
 loadicon(Client *c)
 {
 	Atom type;
-	int format, size = MAX(1, bh - 2 * barpad);
+	int format, size = MAX(1, bh - 6);
 	unsigned long n, left, *best = NULL;
 	unsigned char *data = NULL;
 
@@ -73,18 +74,27 @@ loadicon(Client *c)
 static void
 drawtask(Client *c, int x, int w)
 {
-	int size = MAX(1, bh - 2 * barpad);
+	int size = MAX(1, bh - 6);
 	int selected = c->mon == selmon && c == selmon->sel;
-	int labelx = bh + barpad;
+	char count[16] = "";
+	int badge = 0;
+	Fnt *regular = drw->fonts;
 
 	c->titlex = x;
 	c->titlew = w;
 	drw_setscheme(drw, scheme[SchemeNorm]);
 	if (w < bh)
 		return;
+	if (c->groupcount > 1) {
+		snprintf(count, sizeof count, "%d", c->groupcount);
+		drw_setfontset(drw, countfont);
+		badge = drw_fontset_getwidth(drw, count) + 4;
+		drw_setfontset(drw, regular);
+	}
+	int left = x + MAX(0, (w - size - badge) / 2);
 	if (c->icon) {
 		XRenderComposite(dpy, PictOpOver, c->icon, None, drw_picture(drw), 0, 0, 0, 0,
-		                 x + barpad, barpad, size, size);
+		                 left, (bh - size) / 2, size, size);
 	} else {
 		const char *name = c->appclass ? XrmQuarkToString(c->appclass) : "";
 		const char *symbol = "";
@@ -94,10 +104,14 @@ drawtask(Client *c, int x, int w)
 			symbol = "";
 		else if (c->ismpv)
 			symbol = "";
-		drw_text(drw, x, 0, bh, bh, MAX(0, (bh - (int)drw_fontset_getwidth(drw, symbol)) / 2), symbol, 0);
+		int pad = MAX(0, (size - (int)drw_fontset_getwidth(drw, symbol)) / 2);
+		drw_text(drw, left, 0, x + w - left, bh, pad, symbol, 0);
 	}
-	if (w > labelx + barpad)
-		drw_text(drw, x + labelx, 0, w - labelx - barpad, bh, 0, c->barlabel, 0);
+	if (badge) {
+		drw_setfontset(drw, countfont);
+		drw_text(drw, MIN(left + size, x + w - badge), 0, badge, countfont->h, 2, count, 0);
+		drw_setfontset(drw, regular);
+	}
 	if (selected) {
 		drw_setscheme(drw, scheme[SchemeSel]);
 		drw_rect(drw, x + barpad, bh - 2, w - 2 * barpad, 2, 1, 1);
@@ -108,7 +122,7 @@ drawtask(Client *c, int x, int w)
 static void
 drawtasks(Monitor *m, Client *first, int count, int x, int space)
 {
-	int slot = bh + barpad;
+	int slot = bh + 3 * barpad;
 	int capacity = count;
 	int more = 0;
 	Window focused = m->sel ? m->sel->win : None;
@@ -137,22 +151,8 @@ drawtasks(Monitor *m, Client *first, int count, int x, int space)
 	for (int i = 0; i < skip; i++)
 		first = first->barnext;
 	int visible = MIN(capacity, count - skip);
-	int share = space / visible, spare = 0, longlabels = 0;
-	Client *c = first;
-	for (int i = 0; i < visible; i++, c = c->barnext) {
-		c->titlew = bh + 3 * barpad + drw_fontset_getwidth(drw, c->barlabel);
-		if (c->titlew < share)
-			spare += share - c->titlew;
-		else
-			longlabels++;
-	}
-	if (longlabels)
-		share += spare / longlabels;
-	c = first;
-	for (int i = 0; i < visible; i++, c = c->barnext) {
-		int width = MIN(c->titlew, share);
-		if (share < 3 * bh)
-			width = MIN(slot, share);
+	int width = MIN(slot, space / visible);
+	for (Client *c = first; visible > 0; c = c->barnext, visible--) {
 		drawtask(c, x, width);
 		x += width;
 	}

@@ -146,7 +146,6 @@ struct Client {
 	Tabs *tabs;
 	int tabwidth, dialog;
 	char grouplabel[128];
-	const char *barlabel;
 	unsigned int tags;
 	int isfixed, isfloating, isurgent, neverfocus, oldstate, isfullscreen;
 	Client *groupnext, *barnext;
@@ -767,6 +766,7 @@ cleanup(void)
 	for (i = 0; i < LENGTH(titlescheme); i++)
 		drw_scm_free(drw, titlescheme[i], 3);
 	XDestroyWindow(dpy, wmcheckwin);
+	drw_fontset_free(countfont);
 	drw_free(drw);
 	XSync(dpy, False);
 	XSetInputFocus(dpy, PointerRoot, RevertToPointerRoot, CurrentTime);
@@ -1166,7 +1166,6 @@ drawbar(Monitor *m)
 
 	for (c = m->clients; c; c = c->next) {
 		c->titlew = c->groupcount = 0;
-		c->barlabel = NULL;
 	}
 	if (!m->showbar)
 		return;
@@ -1198,7 +1197,6 @@ drawbar(Monitor *m)
 		if (++leader->groupcount == 1) {
 			*tail = leader;
 			tail = &leader->barnext;
-			leader->barlabel = leader->name;
 			n++;
 		}
 	}
@@ -1210,7 +1208,6 @@ drawbar(Monitor *m)
 		if (!strcmp(label, "St"))
 			label = "st";
 		snprintf(c->grouplabel, sizeof c->grouplabel, "%.110s (%d)", label, c->groupcount);
-		c->barlabel = c->grouplabel;
 	}
 	x = 0;
 	for (i = 0; i < LENGTH(tags); i++) {
@@ -2754,7 +2751,9 @@ setup(int restoring)
 		fonts[0] = font;
 	loadresources(0);
 	drw = drw_create(dpy, screen, root, sw, sh);
-	if (!drw_fontset_create(drw, fonts, LENGTH(fonts)))
+	const char *countfonts[] = { "monospace:size=9:weight=regular" };
+	countfont = drw_fontset_create(drw, countfonts, LENGTH(countfonts));
+	if (!countfont || !drw_fontset_create(drw, fonts, LENGTH(fonts)))
 		die("no fonts could be loaded.");
 	lrpad = drw->fonts->h;
 	bh = drw->fonts->h + 3;
@@ -3512,8 +3511,8 @@ updatesystrayicongeom(Client *i, int w, int h)
 		return;
 	w = MAX(1, w);
 	h = MAX(1, h);
-	i->h = bh;
-	i->w = MAX(1, MIN(4 * bh, (int)MIN(4.0 * bh, (double)bh * w / h)));
+	i->h = MAX(1, bh - 6);
+	i->w = MAX(1, (int)MIN(4.0 * i->h, (double)i->h * w / h));
 }
 
 void
@@ -3557,7 +3556,7 @@ updatesystray(void)
 		if (!i->tags)
 			continue;
 		i->x = x;
-		XMoveResizeWindow(dpy, i->win, x, 0, i->w, i->h);
+		XMoveResizeWindow(dpy, i->win, x, (bh - i->h) / 2, i->w, i->h);
 		XMapRaised(dpy, i->win);
 		x += i->w + systrayspacing;
 	}
