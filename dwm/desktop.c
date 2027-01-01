@@ -30,8 +30,6 @@ createtitlebar(Client *c)
 		.background_pixel = titlescheme[0][ColBg].pixel
 	};
 
-	if (c->appclass && !strcmp(XrmQuarkToString(c->appclass), "tabbed"))
-		return;
 	/* berry keeps a separate decoration window behind the application. */
 	c->titlebar = XCreateWindow(dpy, root, c->x, c->y, MAX(1, c->w), MAX(1, c->h),
 		c->bw, DefaultDepth(dpy, screen), CopyFromParent, DefaultVisual(dpy, screen),

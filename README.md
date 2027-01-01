@@ -108,7 +108,7 @@ are linux-only.
 ## credits
 
 [suckless](https://suckless.org/) and the patch authors behind dwm, st, dmenu,
-tabbed and slock. thanks to viliamkovac1223 for alttab, elbachir-one for
+and slock. thanks to viliamkovac1223 for alttab, elbachir-one for
 brightlight, jan christoph ebersbach and contributors for systray, and miles
 alan for priority and bumbers. floating windows and frames come from joshua ervin’s
 [berry](dwm/LICENSE.berry). palettes come from

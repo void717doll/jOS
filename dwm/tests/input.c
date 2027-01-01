@@ -7,7 +7,7 @@ static int launches;
 static Clr *drawn_scheme;
 static int segments;
 static char rendered[256];
-static XEvent tab_event;
+static XEvent sent_event;
 static int copied, flushed;
 static int pointerx, pointery, motionx, motiony, mouseevent, pointerwarps, pointerreleases;
 static Bool pointervalid = True;
@@ -219,16 +219,11 @@ Status __wrap_XGetClassHint(Display *display, Window window, XClassHint *hint)
 		hint->res_class = strdup(window == 103 ? "mpv" : "copyq");
 		return 1;
 	}
-	if (window != 100 && window != 101)
-		return 0;
-	hint->res_name = strdup("dwm-tabs");
-	hint->res_class = strdup("tabbed");
-	return 1;
+	return 0;
 }
-Atom __wrap_XInternAtom(Display *display, const char *name, Bool only_existing) { return 42; }
 Status __wrap_XSendEvent(Display *display, Window window, Bool propagate, long mask, XEvent *event)
 {
-	tab_event = *event;
+	sent_event = *event;
 	return 1;
 }
 
@@ -939,7 +934,6 @@ main(void)
 	{
 		Monitor m = {.wx = 0, .wy = 0, .ww = 800, .wh = 600, .tagset = {1, 1}, .lt = {&layouts[0]}};
 		Client c = {.win = 42, .x = 10, .y = 20, .w = 300, .h = 232, .bw = 1, .tags = 1, .mon = &m};
-		Client group = {.win = 100};
 		Client clipboard = {.win = 102, .mon = &m};
 		Fnt font = {.h = 22};
 		Drw drawing = {.fonts = &font};
@@ -965,9 +959,6 @@ main(void)
 		m.clients = m.stack = m.sel = &c;
 		strcpy(c.name, "ordinary window");
 		rendered[0] = '\0';
-		refreshclass(&group);
-		createtitlebar(&group);
-		assert(!group.titlebar);
 		titles = 0;
 		createtitlebar(&c);
 		assert(c.titlebar == 2000 && titleheight(&c) == 0);
@@ -979,7 +970,7 @@ main(void)
 		assert(titlemapped && c.titlemapped);
 		assert(titlebox[0] == 10 && titlebox[1] == 20 && titlebox[2] == 300 && titlebox[3] == 232);
 		assert(clienty == 20 + title && clientheight == 232 - title);
-		assert(tab_event.xconfigure.y == clienty && tab_event.xconfigure.height == clientheight);
+		assert(sent_event.xconfigure.y == clienty && sent_event.xconfigure.height == clientheight);
 		assert(titlecleared && !rendered[0]);
 		int allocations = pixmaps, clears = titlecleared;
 		drawtitlebar(&c);

@@ -54,7 +54,7 @@ check: all
 	@check_binary=$$(mktemp); trap 'rm -f "$$check_binary"' EXIT HUP INT TERM; \
 	${CC} ${CFLAGS} -g -fsanitize=address,undefined -o "$$check_binary" tests/input.c drw.c util.c ${LDFLAGS} \
 	-Wl,--wrap=fork,--wrap=XKeycodeToKeysym \
-	-Wl,--wrap=XGetClassHint,--wrap=XInternAtom,--wrap=XSendEvent,--wrap=XGetWMProtocols \
+	-Wl,--wrap=XGetClassHint,--wrap=XSendEvent,--wrap=XGetWMProtocols \
 	-Wl,--wrap=XCopyArea,--wrap=XFlush,--wrap=XConfigureWindow,--wrap=XSync \
 	-Wl,--wrap=XRaiseWindow,--wrap=XCheckMaskEvent,--wrap=XGrabPointer,--wrap=XUngrabPointer \
 	-Wl,--wrap=XQueryPointer,--wrap=XWarpPointer,--wrap=XMaskEvent,--wrap=XAllowEvents \

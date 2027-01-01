@@ -702,7 +702,6 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
             wait_for(check_pair, 'group must occupy a single layout slot')
             assert parent_of(second) == parent_of(third) == root
             assert set(prop(root, '_NET_CLIENT_LIST')) == {second, third}
-            assert not find_window(b'dwm-tabs')
             selected = focused_window()
             other = third if selected == second else second
             assert selected in (second, third)
