@@ -597,13 +597,6 @@ selnotify(XEvent *e)
 			continue;
 		}
 
-		/*
-		 * As seen in getsel:
-		 * Line endings are inconsistent in the terminal and GUI world
-		 * copy and pasting. When receiving some selection data,
-		 * replace all '\n' with '\r'.
-		 * FIXME: Fix the computer world.
-		 */
 		repl = data;
 		last = data + nitems * format / 8;
 		while ((repl = memchr(repl, '\n', last - repl))) {

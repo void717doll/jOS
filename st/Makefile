@@ -30,15 +30,12 @@ st: $(OBJ)
 	$(CC) -o $@ $(OBJ) $(STLDFLAGS)
 
 check: all
-	@check_binary=$$(mktemp); trap 'rm -f "$$check_binary"' EXIT HUP INT TERM; \
-	$(CC) $(STCPPFLAGS) $(CPPFLAGS) $(CFLAGS) -g -fsanitize=address,undefined \
-	-ffunction-sections -fdata-sections tests/resize.c -Wl,--gc-sections -o "$$check_binary" && "$$check_binary"
-	@check_binary=$$(mktemp); trap 'rm -f "$$check_binary"' EXIT HUP INT TERM; \
-	$(CC) $(STCPPFLAGS) $(CPPFLAGS) $(CFLAGS) -g -fsanitize=address,undefined \
-	-ffunction-sections -fdata-sections tests/features.c -Wl,--gc-sections -o "$$check_binary" && PATH="$(CURDIR):$$PATH" "$$check_binary"
-	@check_binary=$$(mktemp); trap 'rm -f "$$check_binary"' EXIT HUP INT TERM; \
-	$(CC) $(STCPPFLAGS) $(CPPFLAGS) $(CFLAGS) -g -fsanitize=address,undefined \
-	-ffunction-sections -fdata-sections tests/visibility.c -o "$$check_binary" && "$$check_binary"
+	@set -e; check_binary=$$(mktemp); trap 'rm -f "$$check_binary"' EXIT HUP INT TERM; \
+	for test in resize features visibility; do \
+		$(CC) $(STCPPFLAGS) $(CPPFLAGS) $(CFLAGS) -g -fsanitize=address,undefined \
+			-ffunction-sections -fdata-sections tests/$$test.c -Wl,--gc-sections -o "$$check_binary"; \
+		PATH="$(CURDIR):$$PATH" "$$check_binary"; \
+	done
 	@check_binary=$$(mktemp); trap 'rm -f "$$check_binary"' EXIT HUP INT TERM; \
 	$(CC) $(STCFLAGS) -g -fsanitize=address,undefined -ffunction-sections -fdata-sections \
 	tests/drop.c st.c -Wl,--gc-sections $(STLDFLAGS) -o "$$check_binary" \
@@ -49,10 +46,10 @@ check: all
 clean:
 	rm -f st $(OBJ) st-$(VERSION).tar.gz
 
-dist: clean
-	mkdir -p st-$(VERSION)
+dist:
+	mkdir st-$(VERSION)
 	cp -R LICENSE Makefile config.mk\
-		config.def.h st.info st.1 arg.h st.h win.h autocomplete.h st-autocomplete xdnd.c tests $(SRC)\
+		config.def.h st.info st.1 st.desktop arg.h st.h win.h autocomplete.h st-autocomplete xdnd.c tests $(SRC)\
 		st-$(VERSION)
 	tar -cf - st-$(VERSION) | gzip > st-$(VERSION).tar.gz
 	rm -rf st-$(VERSION)
