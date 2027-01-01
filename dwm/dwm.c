@@ -2814,7 +2814,7 @@ setup(int restoring)
 	XChangeProperty(dpy, wmcheckwin, netatom[NetWMCheck], XA_WINDOW, 32,
 			PropModeReplace, (unsigned char *) &wmcheckwin, 1);
 	XChangeProperty(dpy, wmcheckwin, netatom[NetWMName], utf8string, 8,
-			PropModeReplace, (unsigned char *) "dwm", 3);
+			PropModeReplace, (unsigned char *) "dusk", 4);
 	XChangeProperty(dpy, root, netatom[NetWMCheck], XA_WINDOW, 32,
 			PropModeReplace, (unsigned char *) &wmcheckwin, 1);
 	/* EWMH support per view */
@@ -3429,7 +3429,7 @@ void
 updatestatus(void)
 {
 	if (!gettextprop(root, XA_WM_NAME, stext, sizeof(stext)))
-		strcpy(stext, "dwm-"VERSION);
+		strcpy(stext, "dusk-"VERSION);
 	drawbar(selmon);
 	updatesystray();
 }
@@ -3782,7 +3782,7 @@ main(int argc, char *argv[])
 			die("dwm: invalid restart file");
 	}
 	if (argc == 2 && !strcmp("-v", argv[1]))
-		die("dwm-"VERSION);
+		die("dusk-"VERSION);
 	else if (!restoring && argc != 1 && (argc < 3 || strcmp(argv[1], "-close")))
 		die("usage: dwm [-v] [-close window ...]");
 	if (!setlocale(LC_CTYPE, "") || !XSupportsLocale())

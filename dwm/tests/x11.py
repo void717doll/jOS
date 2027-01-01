@@ -244,7 +244,7 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 utf8 = x.XInternAtom(display, b'UTF8_STRING', 0)
                 x.XChangeProperty(display, check, name, utf8, 8, 0, b'old', 3)
                 chord(0xffeb, 0xffe3, ord('r'))
-                wait_for(lambda: prop(prop(root, '_NET_SUPPORTING_WM_CHECK')[0], '_NET_WM_NAME') == b'dwm',
+                wait_for(lambda: prop(prop(root, '_NET_SUPPORTING_WM_CHECK')[0], '_NET_WM_NAME') == b'dusk',
                          'dwm did not restart')
                 assert wm.poll() is None, 'restart ended the session'
 

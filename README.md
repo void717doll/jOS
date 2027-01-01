@@ -5,6 +5,8 @@ quite right. so i made dwm do the parts i missed.
 
 why dwm? idk. lol.
 
+jOS calls its dwm fork **dusk**. the executable and config paths still use `dwm`.
+
 ## what’s in it
 
 - **overview** — hit the top-left hot corner, type to search, or click a workspace
@@ -14,11 +16,11 @@ why dwm? idk. lol.
   per workspace. click to cycle or right-click for the group menu.
   scroll over the icons or click the page number to see more apps.
   hover for titles and up to four previews. click a preview to focus it or middle-click to close it.
-- **tabs** — dwm groups windows from different apps in one frame. groups survive a dwm restart.
+- **tabs** — dusk groups windows from different apps in one frame. groups survive a dusk restart.
 - **window swallowing** — on linux, a graphical child with a reported pid takes the focused, ungrouped st window’s place. close it to return to the shell.
-- **titlebars in dwm** — drag floating windows by the titlebar, resize from the
+- **titlebars in dusk** — drag floating windows by the titlebar, resize from the
   edges, or hide the titlebars. switch between cherry tiling and berry floating.
-- **focus and restart** — keep typing when a new window opens. restart dwm
+- **focus and restart** — keep typing when a new window opens. restart dusk
   without losing open apps, workspaces or window positions.
 - **status bar** — wi-fi, bluetooth, weather, updates, battery history and power
   profiles. click the bell for grouped history. expand a message to copy, replay or dismiss it.
@@ -27,7 +29,7 @@ why dwm? idk. lol.
   set `DWM_LOCATION=latitude:longitude` before starting the session to change it.
 - **power saver** — kicks in at 20% on battery. plug in to restore the previous profile.
 - **audio** — right-click volume to switch outputs. disconnecting the selected headphones pauses media in mpris players. do not disturb silences device alerts.
-- **extras** — shared themes for dwm, st and dmenu, clipboard history,
+- **extras** — shared themes for dusk, st and dmenu, clipboard history,
   screenshots, recording, usb audio switching, automatic mounting and slock.
 
 ## install
@@ -59,7 +61,7 @@ install the compiler and x11 sets, then run `./deploy.sh` as your desktop
 user. setup uses `doas pkg_add`. log in through xenodm. if you already have
 a custom `~/.xsession`, end it with `exec "$HOME/.local/bin/dwm-session"`.
 
-the openbsd port includes dwm, st, dmenu, themes and the window list.
+the openbsd port includes dusk, st, dmenu, themes and the window list.
 desktop menus, notifications, capture tools, media integration and automount
 are linux-only.
 
@@ -79,7 +81,7 @@ are linux-only.
 | `super+shift+k` | pick and copy a color |
 | `super+shift+y` / `super+shift+r` | take a screenshot / toggle recording |
 | `super+l` | lock the screen |
-| `super+ctrl+r` | restart dwm without closing apps |
+| `super+ctrl+r` | restart dusk without closing apps |
 | `super+shift+x` | log out |
 
 ### windows
