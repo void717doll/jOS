@@ -1,5 +1,7 @@
 static Atom netwmicon;
 static Window hoverclient, previewwin;
+static Window previewitems[4];
+static int previewcount, previewwidth;
 static long long hoverdeadline;
 
 static int
@@ -126,6 +128,32 @@ hidepreview(void)
 	hoverdeadline = 0;
 }
 
+static void
+focustask(Client *c)
+{
+	c->ishidden = 0;
+	c->mon->showdesktop = 0;
+	setclientstate(c, NormalState);
+	focus(c);
+	arrange(c->mon);
+}
+
+static void
+previewclick(XButtonEvent *ev)
+{
+	/* the group order can change while the thumbnails are frozen. */
+	int index = ev->x / previewwidth;
+	Client *c = ev->x >= 0 && index < previewcount ? wintoclient(previewitems[index]) : NULL;
+
+	hidepreview();
+	if (!c || !ISTAGVISIBLE(c))
+		return;
+	if (ev->button == Button1)
+		focustask(c);
+	else if (ev->button == Button2)
+		sendevent(c->win, wmatom[WMDelete], NoEventMask, wmatom[WMDelete], CurrentTime, 0, 0, 0);
+}
+
 static long long
 milliseconds(void)
 {
@@ -137,9 +165,14 @@ milliseconds(void)
 static void
 hoverbar(Monitor *m, XMotionEvent *ev)
 {
-	Client *c = ev->window == m->barwin ? taskat(m, ev->x) : NULL;
-	if (c && hoverclient == c->win)
+	if (ev->window != m->barwin)
 		return;
+	Client *c = taskat(m, ev->x);
+	if (c && hoverclient == c->win) {
+		if (previewwin)
+			hoverdeadline = 0;
+		return;
+	}
 	hidepreview();
 	if (c && !(ev->state & (Button1Mask|Button2Mask|Button3Mask))) {
 		hoverclient = c->win;
@@ -157,10 +190,12 @@ showpreview(void)
 		return;
 	}
 	Monitor *m = c->mon;
-	int count = MIN(c->groupcount, 4);
+	int count = MIN(c->groupcount, (int)LENGTH(previewitems));
 	int cell = MIN(240, (m->ww - 2) / count);
 	if (cell <= 2 * barpad)
 		return;
+	previewcount = count;
+	previewwidth = cell;
 	int w = cell * count, h = cell * 9 / 16 + bh + barpad;
 	int x = m->wx + c->titlex + (c->titlew - w) / 2;
 	int y = m->topbar ? m->by + bh + barpad : m->by - h - barpad - 2;
@@ -177,6 +212,7 @@ showpreview(void)
 	for (int i = 0; i < count; i++, c = nextingroup(c)) {
 		XWindowAttributes wa;
 		int start = i * cell;
+		previewitems[i] = c->win;
 		drw_text(&canvas, start, h - bh, cell - barpad, bh, barpad, c->name, 0);
 		if (!XGetWindowAttributes(dpy, c->win, &wa) || wa.map_state != IsViewable)
 			continue;
@@ -190,9 +226,10 @@ showpreview(void)
 	XSetErrorHandler(xerror);
 	XRenderFreePicture(dpy, dst);
 	XSetWindowAttributes attrs = {.override_redirect = True, .background_pixmap = canvas.drawable,
+	                             .event_mask = ButtonPressMask|EnterWindowMask|LeaveWindowMask,
 	                             .border_pixel = scheme[SchemeNorm][ColBorder].pixel};
 	previewwin = XCreateWindow(dpy, root, x, y, w, h, 1, CopyFromParent, InputOutput,
-	                           CopyFromParent, CWOverrideRedirect|CWBackPixmap|CWBorderPixel, &attrs);
+	                           CopyFromParent, CWOverrideRedirect|CWBackPixmap|CWBorderPixel|CWEventMask, &attrs);
 	XFreePixmap(dpy, canvas.drawable);
 	XSetClassHint(dpy, previewwin, &(XClassHint){"dwm-preview", "dwm-preview"});
 	XMapRaised(dpy, previewwin);

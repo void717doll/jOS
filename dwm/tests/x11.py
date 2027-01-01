@@ -446,6 +446,38 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 wait_for(lambda: find_window(b'dwm-preview'), 'group hover did not open')
                 assert geometry(find_window(b'dwm-preview'))[2] == 480
                 assert focused_window() == newest
+                def click_preview(button):
+                    preview = find_window(b'dwm-preview')
+                    left, top, width, height, border = geometry(preview)
+                    test.XTestFakeMotionEvent(display, 0, pos, top + height + 3, 0)
+                    x.XFlush(display)
+                    time.sleep(0.05)
+                    test.XTestFakeMotionEvent(display, 0, left + width * 3 // 4, top + height // 2, 0)
+                    x.XFlush(display)
+                    time.sleep(0.3)
+                    assert find_window(b'dwm-preview') == preview, 'preview vanished under pointer'
+                    test.XTestFakeButtonEvent(display, button, True, 0)
+                    test.XTestFakeButtonEvent(display, button, False, 0)
+                    x.XFlush(display)
+                    wait_for(lambda: not find_window(b'dwm-preview'), 'preview stayed after click')
+
+                click_preview(2)
+                event = C.create_string_buffer(192)
+                wait_for(lambda: x.XCheckTypedWindowEvent(display, older, 33, event),
+                         'middle click missed background preview')
+                assert C.cast(event, P(ClientMessage)).contents.data[0] == x.XInternAtom(display, b'WM_DELETE_WINDOW', 0)
+                assert not x.XCheckTypedWindowEvent(display, newest, 33, event)
+                assert focused_window() == newest
+                test.XTestFakeMotionEvent(display, 0, pos, 755, 0)
+                x.XFlush(display)
+                wait_for(lambda: find_window(b'dwm-preview'), 'group preview did not reopen')
+                click_preview(1)
+                wait_for(lambda: focused_window() == older, 'click missed background preview')
+                chord(0xffe9, 0xff09)
+                wait_for(lambda: focused_window() == newest, 'could not restore group focus')
+                test.XTestFakeMotionEvent(display, 0, pos, 755, 0)
+                x.XFlush(display)
+                wait_for(lambda: find_window(b'dwm-preview'), 'group preview missing after focus')
                 test.XTestFakeMotionEvent(display, 0, 8, 755, 0)
                 x.XFlush(display)
                 wait_for(lambda: not find_window(b'dwm-preview'), 'preview stayed over workspace numbers')

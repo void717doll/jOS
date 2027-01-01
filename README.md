@@ -11,8 +11,8 @@ why dwm? idk. lol.
   to filter. close windows straight from their previews. thumbnails stay frozen
   while videos keep playing.
 - **taskbar** — the active workspace is underlined. apps share an icon and count
-  per workspace. hover for up to four frozen previews, click to cycle or
-  right-click a group to close all its windows on that workspace.
+  per workspace. click to cycle or right-click for the group menu.
+  hover for up to four previews. click a preview to focus it or middle-click to close it.
 - **tabs** — dwm groups windows from different apps in one frame. groups survive a dwm restart.
 - **window swallowing** — on linux, a graphical child with a reported pid takes the focused, ungrouped st window’s place. close it to return to the shell.
 - **titlebars in dwm** — drag floating windows by the titlebar, resize from the

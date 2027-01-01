@@ -630,6 +630,11 @@ buttonpress(XEvent *e)
 
 	if (tabwin)
 		endalttab(0);
+	if (previewwin && ev->window == previewwin) {
+		previewclick(ev);
+		return;
+	}
+	hidepreview();
 	if ((c = handleclient(ev->window, &edge))) {
 		focus(c);
 		restack(c->mon);
@@ -696,11 +701,7 @@ buttonpress(XEvent *e)
 					if (ev->button == Button1 && c == selmon->sel)
 						c = nextingroup(c);
 				}
-				c->ishidden = 0;
-				selmon->showdesktop = 0;
-				setclientstate(c, NormalState);
-				focus(c);
-				arrange(selmon);
+				focustask(c);
 			}
 		}
 	} else if ((c = wintoclient(ev->window))) {
@@ -2277,13 +2278,27 @@ run(void)
 			struct pollfd fd = {.fd = ConnectionNumber(dpy), .events = POLLIN};
 			int delay = hoverdeadline - milliseconds();
 			if (delay <= 0 || poll(&fd, 1, delay) == 0) {
-				showpreview();
+				if (previewwin)
+					hidepreview();
+				else
+					showpreview();
 				continue;
 			}
 		}
 		XNextEvent(dpy, &ev);
-		if (hoverclient && (ev.type == LeaveNotify || ev.type == ButtonPress || ev.type == KeyPress))
-			hidepreview();
+		if (hoverclient) {
+			if (ev.type == KeyPress)
+				hidepreview();
+			else if (ev.type == EnterNotify && ev.xcrossing.window == previewwin)
+				hoverdeadline = 0;
+			else if (ev.type == LeaveNotify && ev.xcrossing.window != root) {
+				/* allow the pointer to cross the gap between the bar and preview. */
+				if (previewwin)
+					hoverdeadline = milliseconds() + 200;
+				else
+					hidepreview();
+			}
+		}
 		/* only the event type matters. never fetch key data. */
 		if (ev.type == GenericEvent && ev.xcookie.extension == inputopcode) {
 			if (ev.xcookie.evtype == XI_RawKeyPress && selmon->sel) {
