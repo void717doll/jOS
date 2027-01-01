@@ -36,7 +36,7 @@ elif [ "$(id -u)" = 0 ]; then
 	exit 1
 fi
 if "$deps"; then
-	doas pkg_add gmake wmctrl liberation-fonts dbus python3 py3-gobject3 gtk+3
+	doas pkg_add gmake wmctrl liberation-fonts dbus py3-gobject3 gdk-pixbuf
 fi
 
 export PATH="/usr/local/bin:/usr/X11R6/bin:$PATH"
@@ -50,8 +50,7 @@ for project in st dwm; do
 done
 install -m 755 "$root"/openbsd/dwm-* "$root/dwm/scripts/dwm-themes" \
 	"$root/dwm/scripts/dwm-window-menu" "$root/dwm/scripts/dwm-launcher" \
-	"$root/dwm/scripts/dusk-menu" "$bin"
-install -m 644 "$root/dwm/scripts/dusk_menu.py" "$root/dwm/scripts/dwm_theme.py" "$bin"
+	"$bin"
 ln -sf dwm-action "$bin/dwm-calendar"
 ln -sf dwm-action "$bin/dwm-battery"
 

@@ -97,9 +97,9 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
         f'[Desktop Entry]\nType=Application\nName=terminal\nExec=st favorite\n')
     env = dict(os.environ, PATH=f'{binpath}:{project}:/usr/bin:/bin',
                LAUNCH_LOG=str(launches), XDG_DATA_HOME=str(temporary / 'data'),
+               XDG_CACHE_HOME=str(temporary / 'cache'),
                XDG_STATE_HOME=str(temporary / 'state'))
-    for tool in ('dwm-launcher', 'dusk-menu'):
-        (binpath / tool).symlink_to(project / 'scripts' / tool)
+    (binpath / 'dwm-launcher').symlink_to(project / 'scripts' / 'dwm-launcher')
     wm = server = compositor = None
     display = None
     readfd, writefd = os.pipe()

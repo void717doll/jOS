@@ -1,65 +1,105 @@
 #!/usr/bin/env python3
 import os
-import shutil
-import subprocess
 import sys
+import time
 
-from dusk_menu import Gdk, Gio, GLib, Gtk, Menu
-
-GLib.set_prgname('dwm-launcher')
-theme = Gtk.IconTheme.get_default()
 favorites = sys.argv[1].split(',') if len(sys.argv) > 1 else []
+home = os.path.expanduser('~')
+roots = [os.getenv('XDG_DATA_HOME', home + '/.local/share')]
+roots += os.getenv('XDG_DATA_DIRS', '/usr/local/share:/usr/share').split(':')
+cache = os.getenv('XDG_CACHE_HOME', home + '/.cache') + '/dwm/launcher'
+
+
+def stamp(path):
+    try:
+        return os.stat(path).st_mtime_ns
+    except OSError:
+        return 0
+
+
+def launch(stream):
+    os.dup2(stream.fileno(), 0)
+    os.execvp('dusk-menu', ['dusk-menu', '--apps', '-l', '12'])
+
+
+key = repr((stamp(__file__), favorites, roots, [stamp(root + '/applications') for root in roots],
+            os.getenv('XDG_CURRENT_DESKTOP'), os.getenv('LANG'), os.getenv('PATH'))).encode() + b'\n'
+try:
+    with open(cache, 'rb', buffering=0) as saved:
+        if time.time() - os.fstat(saved.fileno()).st_mtime < 300 and saved.read(len(key)) == key:
+            launch(saved)
+except FileNotFoundError:
+    pass
+
+import shutil
+import tempfile
+import gi
+gi.require_version('GdkPixbuf', '2.0')
+from gi.repository import GdkPixbuf, Gio, GLib
+
+icons = {}
+for root in roots:
+    dirs = [f'icons/hicolor/{size}/apps' for size in
+            ('16x16', '22x22', '32x32', '48x48', 'scalable', '64x64', '128x128', '256x256')]
+    for folder in dirs + ['pixmaps', 'icons/breeze/apps/16', 'icons/breeze/apps/48', 'icons/Adwaita/16x16/mimetypes']:
+        try:
+            with os.scandir(os.path.join(root, folder)) as entries:
+                for entry in entries:
+                    name, ext = os.path.splitext(entry.name)
+                    if ext in ('.png', '.svg', '.xpm'):
+                        icons.setdefault(name, entry.path)
+        except OSError:
+            continue
+
+
+def pixels(app, executable):
+    icon = app.get_icon() if app else None
+    names = icon.get_names() if isinstance(icon, Gio.ThemedIcon) else []
+    if isinstance(icon, Gio.FileIcon):
+        names = [icon.get_file().get_path()]
+    names += [executable, {'st': 'utilities-terminal', 'spotify': 'spotify-client'}.get(executable),
+              'application-x-executable']
+    for name in names:
+        path = icons.get(name, name)
+        if not path or not os.path.isabs(path):
+            continue
+        try:
+            image = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 16, 16, False)
+            return image.add_alpha(False, 0, 0, 0).get_pixels()
+        except GLib.Error:
+            continue
+    return bytes(1024)
+
+
 apps = []
 pinned = {}
 for app in Gio.AppInfo.get_all():
-    if not app.should_show():
+    if not app.should_show() or not app.get_filename():
         continue
-    name = app.get_display_name()
     executable = os.path.basename(app.get_executable() or '').casefold()
     if executable == 'firefox-esr':
         executable = 'firefox'
-    terms = [name, executable, *(app.get_keywords() or [])]
     if executable in favorites and executable not in pinned:
-        pinned[executable] = (executable, executable, ' '.join(terms).casefold(), app)
+        pinned[executable] = app
     else:
-        apps.append((name.casefold(), executable, ' '.join(terms).casefold(), app))
-apps.sort(key=lambda item: item[0])
-preferred = []
-for name in favorites:
-    if name in pinned:
-        preferred.append(pinned[name])
-    elif shutil.which(name):
-        app = Gio.AppInfo.create_from_commandline(name, name, Gio.AppInfoCreateFlags.NONE)
-        preferred.append((name, name, name, app))
-apps = preferred + apps
+        apps.append((app.get_display_name(), executable, app))
+apps.sort(key=lambda item: item[0].casefold())
+preferred = [(name, name, pinned.get(name)) for name in favorites if name in pinned or shutil.which(name)]
 
-
-def search(query):
-    query = query.casefold()
-    if query.startswith('>'):
-        return
-    words = query.split()
-    matches = [item for item in apps if all(word in item[2] for word in words)]
-    if query:
-        matches.sort(key=lambda item: (query not in item[:2],
-                                       not any(term.startswith(query) for term in item[:2])))
-    for name, executable, _, app in matches:
-        favorite = name in favorites
-        image = app.get_icon()
-        if not image:
-            icon_name = 'spotify-client' if executable == 'spotify' else executable
-            image = Gio.ThemedIcon.new(icon_name if theme.has_icon(icon_name) else 'application-x-executable')
-        yield name if favorite else app.get_display_name(), app, image, favorite
-
-
-def launch(app, command):
-    if command.startswith('>') and command[1:].strip():
-        subprocess.Popen([os.environ.get('SHELL') or '/bin/sh', '-c', command[1:].strip()])
-    elif app:
-        app.launch([], Gdk.Display.get_default().get_app_launch_context())
-    else:
-        return False
-    return True
-
-
-Menu('applications', 12, search, launch, icons=True).run()
+os.makedirs(os.path.dirname(cache), exist_ok=True)
+with tempfile.NamedTemporaryFile(dir=os.path.dirname(cache), delete=False) as output:
+    output.write(key)
+    for label, executable, app in preferred + apps:
+        terms = [label, executable]
+        if app:
+            terms.extend([app.get_display_name(), *(app.get_keywords() or [])])
+        target = app.get_filename() if app else executable
+        record = '\t'.join([label, ' '.join(terms), target])
+        if record.count('\t') != 2 or '\n' in record or '\r' in record:
+            continue
+        # each record ends with one fixed-size rgba icon.
+        output.write(record.encode() + b'\n')
+        output.write(pixels(app, executable))
+    output.seek(len(key))
+    os.replace(output.name, cache)
+    launch(output)

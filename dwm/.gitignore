@@ -6,3 +6,4 @@
 *.orig
 *.rej
 __pycache__/
+/dusk-menu

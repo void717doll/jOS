@@ -24,13 +24,6 @@ def apply():
             outline-color: {fg};
             transition: none;
         }}
-        entry {{
-            padding: 0 9px;
-            min-height: 29px;
-            border: 0;
-            border-bottom: 1px solid {border};
-            caret-color: {fg};
-        }}
         expander title {{ padding: 1px 5px; }}
         expander arrow {{ margin-right: 6px; }}
         #group > title, .heading {{ background-color: mix({bg}, {fg}, 0.11); }}
@@ -39,11 +32,11 @@ def apply():
             padding: 2px 8px;
             min-height: 24px;
         }}
-        button label, entry image, expander title label, expander arrow {{
+        button label, expander title label, expander arrow {{
             color: inherit;
             background-color: transparent;
         }}
-        .today, button:hover, button:active, treeview:selected, selection, expander title:hover {{
+        .today, button:hover, button:active, selection, expander title:hover {{
             background-color: {selected_bg};
             color: {selected_fg};
         }}
@@ -52,10 +45,6 @@ def apply():
     """.encode())
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), style,
                                              Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-    base, text = Gdk.RGBA(), Gdk.RGBA()
-    base.parse(bg)
-    text.parse(fg)
-    return Gdk.RGBA(*[a + (b - a) * 0.11 for a, b in zip(base, text)]).to_string()
 
 
 def panel(name):

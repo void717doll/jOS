@@ -1,4 +1,4 @@
-static const char *tags[] = { "1", "2", "3", "4", "5" };
+static const char *const tags[] = { "1", "2", "3", "4", "5" };
 static const int barpad = 5;
 static const unsigned int titlebarheight = 30;
 static const unsigned int gappx     = 6;
@@ -9,7 +9,7 @@ static const char *titlecolors[][3] = {
 	{ "#ffffff", "#666666", "#666666" },
 };
 
-static const char *titleresources[][3] = {
+static const char *const titleresources[][3] = {
 	{ "titleforeground", "titlebackground", "titlebordercolor" },
 	{ "seltitleforeground", "seltitlebackground", "seltitlebordercolor" },
 };

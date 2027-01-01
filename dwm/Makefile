@@ -6,7 +6,10 @@ include config.mk
 SRC = drw.c dwm.c util.c
 OBJ = ${SRC:.c=.o}
 
-all: dwm dwm-overview
+all: dwm dwm-overview dusk-menu
+
+dusk-menu: menu.c drw.o util.o drw.h util.h appearance.h
+	${CC} ${CFLAGS} -o $@ menu.c drw.o util.o ${LDFLAGS}
 
 dwm-overview: overview.c drw.o util.o drw.h util.h appearance.h
 	${CC} ${CFLAGS} -o $@ overview.c drw.o util.o ${LDFLAGS}
@@ -25,26 +28,26 @@ dwm: ${OBJ}
 	${CC} -o $@ ${OBJ} ${LDFLAGS}
 
 clean:
-	rm -f dwm dwm-overview ${OBJ} dwm-${VERSION}.tar.gz
+	rm -f dwm dwm-overview dusk-menu ${OBJ} dwm-${VERSION}.tar.gz
 
 dist: clean
 	mkdir -p dwm-${VERSION}
 	cp -R LICENSE Makefile config.def.h config.mk \
-	dwm.1 overview.c desktop.c tabs.c taskbar.c appearance.h LICENSE.berry drw.h util.h ${SRC} dwm-${VERSION}
+	dwm.1 menu.c overview.c desktop.c tabs.c taskbar.c appearance.h LICENSE.berry drw.h util.h ${SRC} dwm-${VERSION}
 	tar -cf dwm-${VERSION}.tar dwm-${VERSION}
 	gzip dwm-${VERSION}.tar
 	rm -rf dwm-${VERSION}
 
 install: all
 	mkdir -p ${DESTDIR}${PREFIX}/bin
-	cp -f dwm dwm-overview ${DESTDIR}${PREFIX}/bin
-	chmod 755 ${DESTDIR}${PREFIX}/bin/dwm ${DESTDIR}${PREFIX}/bin/dwm-overview
+	cp -f dwm dwm-overview dusk-menu ${DESTDIR}${PREFIX}/bin
+	chmod 755 ${DESTDIR}${PREFIX}/bin/dwm ${DESTDIR}${PREFIX}/bin/dwm-overview ${DESTDIR}${PREFIX}/bin/dusk-menu
 	mkdir -p ${DESTDIR}${MANPREFIX}/man1
 	sed "s/VERSION/${VERSION}/g" < dwm.1 > ${DESTDIR}${MANPREFIX}/man1/dwm.1
 	chmod 644 ${DESTDIR}${MANPREFIX}/man1/dwm.1
 
 uninstall:
-	rm -f ${DESTDIR}${PREFIX}/bin/dwm ${DESTDIR}${PREFIX}/bin/dwm-overview \
+	rm -f ${DESTDIR}${PREFIX}/bin/dwm ${DESTDIR}${PREFIX}/bin/dwm-overview ${DESTDIR}${PREFIX}/bin/dusk-menu \
 	${DESTDIR}${MANPREFIX}/man1/dwm.1
 
 check: all

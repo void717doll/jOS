@@ -15,8 +15,7 @@ chmod +x "$work/uname" "$work/doas" "$work/sndioctl" "$work/id"
 
 DESTDIR="$work/stage" "$root/deploy.sh" >/dev/null
 test -x "$work/stage$PREFIX/bin/dwm"
-test -f "$work/stage$PREFIX/bin/dusk_menu.py"
-test -f "$work/stage$PREFIX/bin/dwm_theme.py"
+test -x "$work/stage$PREFIX/bin/dusk-menu"
 test ! -e "$HOME/.xsession"
 test ! -e "$HOME/packages"
 "$root/deploy.sh" >/dev/null
