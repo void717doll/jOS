@@ -129,7 +129,6 @@ static MouseShortcut mshortcuts[] = {
 	{ XK_ANY_MOD,           Button5, kscrolldown,    {.i = mousescrollincrement},      0, -1 },
 };
 
-#define MODKEY Mod1Mask
 #define TERMMOD (ControlMask|ShiftMask)
 #define ACMPL_MOD (ControlMask|Mod1Mask)
 
