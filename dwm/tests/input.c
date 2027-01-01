@@ -271,6 +271,24 @@ main(void)
 {
 	{
 		Monitor m = {.tagset = {1, 1}};
+		Client first = {.tags = 1, .mon = &m, .group = 1};
+		Client terminal = first, last = first, app = first;
+		Client *pair[] = {&terminal, &app};
+		Tabs tabs = {.items = pair, .count = 2, .selected = 1, .swallowed = 1};
+		terminal.tabs = app.tabs = &tabs;
+		app.group = 2;
+		m.clients = &first;
+		first.next = &terminal;
+		terminal.next = &last;
+		last.next = &app;
+		assert(!INTASKBAR(&terminal) && nextingroup(&first) == &last);
+		assert(nextingroup(&last) == &first);
+		tabs.swallowed = 0;
+		assert(nextingroup(&first) == &terminal);
+	}
+
+	{
+		Monitor m = {.tagset = {1, 1}};
 		mons = selmon = &m;
 		const char *launchers[] = {"steam", "Steam", "PrismLauncher", "prismlauncher",
 			"org.prismlauncher.PrismLauncher"};
@@ -716,6 +734,8 @@ main(void)
 			Fnt font = {.h = 24};
 			Drw drawing = {.fonts = &font};
 			drw = &drawing;
+			drawtask(&c, 8, bh - 1);
+			assert(!c.titlew);
 			XEvent event = {.xkey = {.keycode = 65, .state = MODKEY|ControlMask}};
 			snapwindow(&(Arg){.i = 5});
 			assert(c.snapmode == 5 && c.isfloating);

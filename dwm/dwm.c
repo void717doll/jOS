@@ -62,6 +62,7 @@
 #define SWALLOWED(C)            ((C)->tabs && (C)->tabs->swallowed)
 #define HASTABS(C)              ((C)->tabs && !(C)->tabs->swallowed)
 #define TABHIDDEN(C)            ((C)->tabs && activetab((C)->tabs) != (C))
+#define INTASKBAR(C)            (ISTAGVISIBLE(C) && !(SWALLOWED(C) && TABHIDDEN(C)))
 #define ISVISIBLE(C)            (!TABHIDDEN(C) && ISTAGVISIBLE(C) && !(C)->ishidden && !(C)->mon->showdesktop)
 #define MOUSEMASK               (BUTTONMASK|PointerMotionMask)
 #define WIDTH(X)                ((X)->w + 2 * (X)->bw)
@@ -1183,7 +1184,7 @@ drawbar(Monitor *m)
 		occ |= c->tags;
 		if (c->isurgent)
 			urg |= c->tags;
-		if (!ISTAGVISIBLE(c) || (SWALLOWED(c) && TABHIDDEN(c)))
+		if (!INTASKBAR(c))
 			continue;
 		leader = c;
 		if (c->group) {

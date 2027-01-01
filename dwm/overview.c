@@ -1,3 +1,4 @@
+#include <math.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdio.h>
@@ -42,6 +43,7 @@ static int workspace, stripx, tilew, tileh;
 static Clr *normal, *selected;
 static Preview *windows, **items;
 static int total;
+static double snapshotlimit = 1;
 static int count, current, width, height, columns;
 
 /* clients can disappear between reading the window list and drawing a frame. */
@@ -144,8 +146,12 @@ loadwindows(void)
 				j++;
 			if (j < n)
 				remaining++;
-			else
+			else {
+				if (p->source)
+					XRenderFreePicture(dpy, p->source);
+				p->source = None;
 				p->win = None;
+			}
 		}
 		XFree(list);
 		/* release the keyboard for new windows, including save prompts. */
@@ -180,6 +186,8 @@ loadwindows(void)
 		total++;
 	}
 	XFree(list);
+	/* share one page of pixel storage across all frozen previews. */
+	snapshotlimit = sqrt(MAX(1.0, (double)total / Page));
 	updatestrip();
 	return total;
 }
@@ -189,7 +197,7 @@ static void
 snapshot(Preview *p)
 {
 	int screen = DefaultScreen(dpy);
-	double scale = MAX(1.0, MAX(p->w / 800.0, p->h / 600.0));
+	double scale = MAX(1.0, snapshotlimit * MAX(p->w / 800.0, p->h / 600.0));
 	p->w = MAX(1, p->w / scale);
 	p->h = MAX(1, p->h / scale);
 	Pixmap pixmap = XCreatePixmap(dpy, root, p->w, p->h, DefaultDepth(dpy, screen));

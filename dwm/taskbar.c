@@ -81,7 +81,7 @@ drawtask(Client *c, int x, int w)
 	Fnt *regular = drw->fonts;
 
 	c->titlex = x;
-	c->titlew = w;
+	c->titlew = w < bh ? 0 : w;
 	if (w < bh)
 		return;
 	drw_setscheme(drw, scheme[selected ? SchemeSel : SchemeNorm]);
@@ -184,7 +184,7 @@ previewclick(XButtonEvent *ev)
 	Client *c = ev->x >= 0 && index < previewcount ? wintoclient(previewitems[index]) : NULL;
 
 	hidepreview();
-	if (!c || !ISTAGVISIBLE(c))
+	if (!c || !INTASKBAR(c))
 		return;
 	if (ev->button == Button1)
 		focustask(c);

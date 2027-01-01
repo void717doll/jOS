@@ -129,7 +129,7 @@ nextingroup(Client *c)
 	Client *next = c;
 	do {
 		next = next->next ? next->next : c->mon->clients;
-	} while (next != c && (next->group != c->group || !ISTAGVISIBLE(next)));
+	} while (next != c && (next->group != c->group || !INTASKBAR(next)));
 	return next;
 }
 

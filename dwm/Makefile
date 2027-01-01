@@ -12,7 +12,7 @@ dusk-menu: menu.c panel.c drw.o util.o drw.h util.h appearance.h
 	${CC} ${CFLAGS} -o $@ menu.c drw.o util.o ${LDFLAGS}
 
 dwm-overview: overview.c drw.o util.o drw.h util.h appearance.h
-	${CC} ${CFLAGS} -o $@ overview.c drw.o util.o ${LDFLAGS}
+	${CC} ${CFLAGS} -o $@ overview.c drw.o util.o ${LDFLAGS} -lm
 
 .c.o:
 	${CC} -c ${CFLAGS} $<
