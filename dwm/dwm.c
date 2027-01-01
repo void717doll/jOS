@@ -135,7 +135,7 @@ struct Client {
 	int bw, oldbw, depth;
 	int ishidden, snapmode, savedfloating;
 	int savedx, savedy, savedw, savedh;
-	int floatx, floaty, floatw, floath, floatvalid, alwaysfloating, ismpv, isark;
+	int floatx, floaty, floatw, floath, floatvalid, alwaysfloating, ismpv, isark, scratch;
 	int titlex, titlew, groupcount;
 	XrmQuark group, appclass;
 	Tabs *tabs;
@@ -240,6 +240,7 @@ static void endalttab(int accept);
 static void drawalttab(void);
 static void keyrelease(XEvent *e);
 static void snapwindow(const Arg *arg);
+static void togglescratch(const Arg *arg);
 static void minimize(const Arg *arg);
 static void restore(const Arg *arg);
 static void showdesktop(const Arg *arg);
@@ -441,6 +442,7 @@ cacheclass(Client *c, XClassHint *hint)
 	const char *instance = hint->res_name ? hint->res_name : "";
 
 	c->ismpv = !strcmp(class, "mpv") || !strcmp(class, "Mpv") || !strcmp(instance, "mpv");
+	c->scratch = !strcmp(class, "dwm-scratchpad");
 	c->isark = !strcmp(class, "ark") || !strcmp(class, "Ark") || !strcmp(instance, "ark");
 	c->appclass = *class ? XrmStringToQuark(class) : NULLQUARK;
 	if (c->dialog)
@@ -494,7 +496,7 @@ applyrules(Client *c)
 		}
 	}
 	/* steam games use separate steam_app_* classes. */
-	c->isfloating |= c->isark || !strcmp(class, "steam") || !strcmp(class, "Steam")
+	c->isfloating |= c->scratch || c->isark || !strcmp(class, "steam") || !strcmp(class, "Steam")
 		|| !strcmp(class, "PrismLauncher") || !strcmp(class, "prismlauncher")
 		|| !strcmp(class, "org.prismlauncher.PrismLauncher");
 	if (ch.res_class)
@@ -2985,7 +2987,7 @@ togglefloating(const Arg *arg)
 {
 	if (!selmon->sel)
 		return;
-	if (selmon->sel->isfullscreen || selmon->sel->isark)
+	if (selmon->sel->isfullscreen || selmon->sel->isark || selmon->sel->scratch)
 		return;
 	selmon->sel->snapmode = 0;
 	selmon->sel->isfloating = !selmon->sel->isfloating || selmon->sel->isfixed;

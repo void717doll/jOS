@@ -846,6 +846,36 @@ restore(const Arg *arg)
 	}
 }
 
+static void
+togglescratch(const Arg *arg)
+{
+	for (Monitor *m = mons; m; m = m->next) {
+		for (Client *c = m->clients; c; c = c->next) {
+			if (!c->scratch)
+				continue;
+			if (c == selmon->sel && ISVISIBLE(c)) {
+				minimize(NULL);
+				return;
+			}
+			if (m != selmon)
+				sendmon(c, selmon);
+			else if (!ISTAGVISIBLE(c)) {
+				c->tags = selmon->tagset[selmon->seltags];
+				updateclientdesktop(c);
+			}
+			selmon->showdesktop = 0;
+			c->ishidden = 0;
+			setclientstate(c, NormalState);
+			focus(c);
+			if (m != selmon)
+				centerfloating(NULL);
+			arrange(selmon);
+			return;
+		}
+	}
+	spawn(arg);
+}
+
 void
 showdesktop(const Arg *arg)
 {

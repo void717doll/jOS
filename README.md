@@ -67,6 +67,7 @@ are linux-only.
 | keys | action |
 | --- | --- |
 | `super+enter` | open st |
+| `super+t` | summon the floating st scratchpad here or hide it when focused |
 | `super+space` | launch an app with dmenu |
 | `super+f` | open dolphin |
 | `super+v` | open clipboard history |

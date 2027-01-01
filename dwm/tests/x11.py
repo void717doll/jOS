@@ -431,6 +431,27 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 for win in (older, newest, unrelated, remote):
                     x.XDestroyWindow(display, win)
                 x.XFlush(display)
+            terminal = binpath / 'st'
+            terminal.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$LAUNCH_LOG"\n')
+            terminal.chmod(0o755)
+            chord(0xffeb, ord('t'))
+            wait_for(launches.exists, 'scratchpad did not launch')
+            assert launches.read_text().strip() == '-c dwm-scratchpad'
+            scratch = window('scratch', app='dwm-scratchpad')
+            wait_for(lambda: focused_window() == scratch, 'scratchpad did not focus')
+            chord(0xffeb, ord('t'))
+            wait_for(lambda: geometry(scratch)[0] < 0, 'scratchpad did not hide')
+            restart()
+            chord(0xffeb, ord('2'))
+            chord(0xffeb, ord('t'))
+            wait_for(lambda: focused_window() == scratch and geometry(scratch)[0] >= 0,
+                     'scratchpad did not follow workspace')
+            assert prop(scratch, '_NET_WM_DESKTOP') == [1]
+            assert len(launches.read_text().splitlines()) == 1
+            x.XDestroyWindow(display, scratch)
+            chord(0xffeb, ord('1'))
+            launches.unlink()
+            terminal.unlink()
             first, second = window('first'), window('second')
             wait_for(lambda: len(prop(root, '_NET_CLIENT_LIST')) == 2, 'startup windows were not managed')
             wait_for(lambda: prop(root, '_NET_ACTIVE_WINDOW') == [second], 'startup focus stalled')

@@ -103,9 +103,11 @@ static const char *dmenucmd[] = {
 	NULL
 };
 static const char *windowmenucmd[] = { "dwm-window-menu", dmenumon, NULL };
+static const char *scratchcmd[] = { "st", "-c", "dwm-scratchpad", NULL };
 static const char *termcmd[]  = { "st", NULL };
 
 static const Key keys[] = {
+	{ MODKEY, XK_t, togglescratch, {.v = scratchcmd} },
 	{ MODKEY, XK_Return, spawn, {.v = termcmd} },
 	{ Mod1Mask, XK_F1, spawn, {.v = dmenucmd} },
 	{ MODKEY, XK_space, spawn, {.v = dmenucmd} },

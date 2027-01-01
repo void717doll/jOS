@@ -188,14 +188,14 @@ static void
 grouptabs(const Arg *arg)
 {
 	Client *c = selmon->sel, *other;
-	if (!c || c->isfullscreen || c->dialog)
+	if (!c || c->isfullscreen || c->dialog || c->scratch)
 		return;
 	other = c;
 	do {
 		other = other->next ? other->next : selmon->clients;
 		if (other == c)
 			return;
-	} while (!ISVISIBLE(other) || other->isfullscreen || other->dialog ||
+	} while (!ISVISIBLE(other) || other->isfullscreen || other->dialog || other->scratch ||
 	         (c->tabs && other->tabs) ||
 	         (!c->isfloating && selmon->lt[selmon->sellt]->arrange && other->isfloating));
 
@@ -248,7 +248,7 @@ droptab(Client *c, int x, int y)
 {
 	Monitor *m = c->mon;
 
-	if (c->dialog)
+	if (c->dialog || c->scratch)
 		return 0;
 	for (Client *target = m->stack; target; target = target->snext) {
 		if (!ISVISIBLE(target) || (target == c && !c->tabs))
@@ -256,7 +256,7 @@ droptab(Client *c, int x, int y)
 		int dx = x - target->x - target->bw;
 		if (dx < 0 || dx >= target->w || y < target->y || y >= target->y + HEIGHT(target))
 			continue;
-		if (!target->titlemapped || target->dialog || y >= target->y + titleheight(target))
+		if (!target->titlemapped || target->dialog || target->scratch || y >= target->y + titleheight(target))
 			break;
 		if (target == c) {
 			movetab(c, tabindexat(c, dx));
