@@ -15,13 +15,15 @@ chmod +x "$work/uname" "$work/doas" "$work/sndioctl" "$work/id"
 
 DESTDIR="$work/stage" "$root/deploy.sh" >/dev/null
 test -x "$work/stage$PREFIX/bin/dwm"
+test -f "$work/stage$PREFIX/bin/dusk_menu.py"
+test -f "$work/stage$PREFIX/bin/dwm_theme.py"
 test ! -e "$HOME/.xsession"
 test ! -e "$HOME/packages"
 "$root/deploy.sh" >/dev/null
 grep -q '^pkg_add gmake ' "$HOME/packages"
 test -x "$HOME/.xsession"
 grep -Fq "$PREFIX/bin/dwm-session" "$HOME/.xsession"
-for name in dwm st dmenu dwm-session dwm-status dwm-window-menu dwm-calendar; do
+for name in dwm st dusk-menu dwm-launcher dwm-session dwm-status dwm-window-menu dwm-calendar; do
 	test -x "$PREFIX/bin/$name"
 done
 test "$("$PREFIX/bin/dwm-action" volume-down-small)" = 'output.level=-0.01'

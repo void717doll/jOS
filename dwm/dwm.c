@@ -2904,8 +2904,8 @@ spawn(const Arg *arg)
 {
 	struct sigaction sa;
 
-	if (arg->v == dmenucmd || arg->v == windowmenucmd)
-		snprintf(dmenumon, sizeof dmenumon, "%d", selmon->num);
+	if (arg->v == windowmenucmd)
+		snprintf(menumon, sizeof menumon, "%d", selmon->num);
 	if (fork() == 0) {
 		if (dpy)
 			close(ConnectionNumber(dpy));

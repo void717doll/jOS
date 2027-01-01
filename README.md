@@ -29,7 +29,7 @@ jOS calls its dwm fork **dusk**. the executable and config paths still use `dwm`
   set `DWM_LOCATION=latitude:longitude` before starting the session to change it.
 - **power saver** — kicks in at 20% on battery. plug in to restore the previous profile.
 - **audio** — right-click volume to switch outputs. disconnecting the selected headphones pauses media in mpris players. do not disturb silences device alerts.
-- **extras** — shared themes for dusk, st and dmenu, clipboard history,
+- **extras** — shared themes for dusk, st and menus, clipboard history,
   screenshots, recording, usb audio switching, automatic mounting and slock.
 
 ## install
@@ -61,9 +61,15 @@ install the compiler and x11 sets, then run `./deploy.sh` as your desktop
 user. setup uses `doas pkg_add`. log in through xenodm. if you already have
 a custom `~/.xsession`, end it with `exec "$HOME/.local/bin/dwm-session"`.
 
-the openbsd port includes dusk, st, dmenu, themes and the window list.
-desktop menus, notifications, capture tools, media integration and automount
+the openbsd port includes dusk, st, the launcher, themes and the window list.
+notifications, capture tools, media integration and automount
 are linux-only.
+
+## menus
+
+`dusk-menu` reads one choice per line and prints the selection. for example,
+`printf 'one\ntwo\n' | dusk-menu -i -p pick`. type to filter, move with the
+arrow keys or ctrl+p/n, tab to complete, enter to select and esc to cancel.
 
 ## keybinds
 
@@ -117,7 +123,7 @@ are linux-only.
 
 ## credits
 
-[suckless](https://suckless.org/) and the patch authors behind dwm, st, dmenu,
+[suckless](https://suckless.org/) and the patch authors behind dwm, st,
 and slock. thanks to viliamkovac1223 for alttab, elbachir-one for
 brightlight, jan christoph ebersbach and contributors for systray, and miles
 alan for priority and bumbers. floating windows and frames come from joshua ervin’s

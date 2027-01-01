@@ -36,12 +36,12 @@ elif [ "$(id -u)" = 0 ]; then
 	exit 1
 fi
 if "$deps"; then
-	doas pkg_add gmake wmctrl liberation-fonts dbus
+	doas pkg_add gmake wmctrl liberation-fonts dbus python3 py3-gobject3 gtk+3
 fi
 
 export PATH="/usr/local/bin:/usr/X11R6/bin:$PATH"
 export CPPFLAGS="-D_BSD_SOURCE ${CPPFLAGS:-}"
-for project in st dmenu dwm; do
+for project in st dwm; do
 	target=install
 	# openbsd uses the system terminal database.
 	[ "$project" != st ] || target=install-files
@@ -49,7 +49,9 @@ for project in st dmenu dwm; do
 		DESTDIR="${DESTDIR:-}" FREETYPEINC=/usr/X11R6/include/freetype2 RTLIB=
 done
 install -m 755 "$root"/openbsd/dwm-* "$root/dwm/scripts/dwm-themes" \
-	"$root/dwm/scripts/dwm-window-menu" "$bin"
+	"$root/dwm/scripts/dwm-window-menu" "$root/dwm/scripts/dwm-launcher" \
+	"$root/dwm/scripts/dusk-menu" "$bin"
+install -m 644 "$root/dwm/scripts/dusk_menu.py" "$root/dwm/scripts/dwm_theme.py" "$bin"
 ln -sf dwm-action "$bin/dwm-calendar"
 ln -sf dwm-action "$bin/dwm-battery"
 

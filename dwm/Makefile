@@ -50,7 +50,6 @@ uninstall:
 check: all
 	$(MAKE) -C ../st check
 	$(MAKE) -C ../slock check
-	$(MAKE) -C ../dmenu
 	@check_binary=$$(mktemp); trap 'rm -f "$$check_binary"' EXIT HUP INT TERM; \
 	${CC} ${CFLAGS} -g -fsanitize=address,undefined -o "$$check_binary" tests/input.c drw.c util.c ${LDFLAGS} \
 	-Wl,--wrap=fork,--wrap=XKeycodeToKeysym \
@@ -86,7 +85,6 @@ check: all
 	python3 tests/audio.py
 
 check-x11: all
-	$(MAKE) -C ../dmenu
 	python3 tests/x11.py
 
 .PHONY: all clean dist install uninstall check check-x11

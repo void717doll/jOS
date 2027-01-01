@@ -91,28 +91,18 @@ static const Layout layouts[] = {
 
 /* commands */
 static const char favorites[] = "st,firefox,code,dolphin,keepassxc,discord,spotify";
-static char dmenumon[16] = "0"; /* component of dmenucmd, manipulated in spawn() */
-#ifdef __OpenBSD__
-static const char *dmenucmd[] = {
-	"dmenu_run",
-	"-m", dmenumon,
-	"-i", "-l", "12",
-	"-hp", favorites,
-	NULL
-};
-#else
-static const char *dmenucmd[] = { "dwm-launcher", favorites, NULL };
-#endif
+static char menumon[16] = "0";
+static const char *launchercmd[] = { "dwm-launcher", favorites, NULL };
 static const char *notificationcmd[] = { "dwm-notifications", NULL };
-static const char *windowmenucmd[] = { "dwm-window-menu", dmenumon, NULL };
+static const char *windowmenucmd[] = { "dwm-window-menu", menumon, NULL };
 static const char *scratchcmd[] = { "st", "-c", "dwm-scratchpad", NULL };
 static const char *termcmd[]  = { "st", NULL };
 
 static const Key keys[] = {
 	{ MODKEY, XK_t, togglescratch, {.v = scratchcmd} },
 	{ MODKEY, XK_Return, spawn, {.v = termcmd} },
-	{ Mod1Mask, XK_F1, spawn, {.v = dmenucmd} },
-	{ MODKEY, XK_space, spawn, {.v = dmenucmd} },
+	{ Mod1Mask, XK_F1, spawn, {.v = launchercmd} },
+	{ MODKEY, XK_space, spawn, {.v = launchercmd} },
 	{ MODKEY, XK_b, spawn, SHCMD("firefox") },
 	{ MODKEY, XK_c, spawn, SHCMD("code") },
 	{ MODKEY, XK_x, spawn, SHCMD("discord") },

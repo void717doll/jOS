@@ -2,14 +2,14 @@
 set -eu
 
 case ${0##*/} in
-dwm-calendar) cal | dmenu -l 8 -p calendar; exit ;;
-dwm-battery) apm | dmenu -l 6 -p battery; exit ;;
+dwm-calendar) cal | dusk-menu -l 8 -p calendar; exit ;;
+dwm-battery) apm | dusk-menu -l 6 -p battery; exit ;;
 esac
 
 case ${1:-} in
 lock) exec xlock -mode blank ;;
 logout)
-	choice=$(printf 'cancel\nlog out\n' | dmenu -i -p 'session:') || exit 0
+	choice=$(printf 'cancel\nlog out\n' | dusk-menu -i -p 'session:') || exit 0
 	[ "$choice" = 'log out' ] || exit 0
 	exec xprop -root -f _DWM_LOGOUT 8s -set _DWM_LOGOUT yes
 	;;
@@ -26,6 +26,6 @@ brightness-up|brightness-down|brightness-up-small|brightness-down-small)
 	exec xbacklight "$direction" "$step"
 	;;
 power-profile) exec dwm-battery ;;
-network) ifconfig | dmenu -l 15 -p network ;;
+network) ifconfig | dusk-menu -l 15 -p network ;;
 *) echo "unsupported openbsd action: ${1:-}" >&2; exit 1 ;;
 esac

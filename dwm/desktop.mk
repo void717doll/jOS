@@ -4,13 +4,11 @@ DESTDIR ?=
 all:
 	$(MAKE) -C ../slock
 	$(MAKE) -C ../st
-	$(MAKE) -C ../dmenu
 	$(MAKE)
 
 install: all
 	$(MAKE) -C ../slock install PREFIX="$(PREFIX)" DESTDIR="$(DESTDIR)"
 	$(MAKE) -C ../st install PREFIX="$(PREFIX)" DESTDIR="$(DESTDIR)"
-	$(MAKE) -C ../dmenu install PREFIX="$(PREFIX)" DESTDIR="$(DESTDIR)"
 	$(MAKE) install PREFIX="$(PREFIX)" DESTDIR="$(DESTDIR)"
 	install -m 644 scripts/dusk_menu.py scripts/dwm_theme.py "$(DESTDIR)$(PREFIX)/bin/"
 	install -m 755 scripts/dusk-menu scripts/dwm-action scripts/dwm-audio-notify scripts/dwm-session scripts/dwm-check scripts/dwm-background scripts/dwm-bluetooth scripts/dwm-calendar scripts/dwm-launcher scripts/dwm-notifications scripts/dwm-network scripts/dwm-status scripts/dwm-wallpaper scripts/dwm-weather scripts/dwm-wifi scripts/dwm-vpn scripts/dwm-mount scripts/dwm-window-menu scripts/dwm-media-inhibit "$(DESTDIR)$(PREFIX)/bin/"
@@ -27,7 +25,6 @@ install: all
 clean:
 	$(MAKE) -C ../slock clean
 	$(MAKE) -C ../st clean
-	$(MAKE) -C ../dmenu clean
 	$(MAKE) clean
 
 .PHONY: all install clean
