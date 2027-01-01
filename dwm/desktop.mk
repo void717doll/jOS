@@ -21,7 +21,7 @@ install: all
 	install -m 755 scripts/dwm-updates "$(DESTDIR)$(PREFIX)/bin/dwm-updates"
 	install -m 755 scripts/dwm-themes "$(DESTDIR)$(PREFIX)/bin/dwm-themes"
 	mkdir -p "$(DESTDIR)$(PREFIX)/share/dwm"
-	install -m 644 dunstrc wallpaper picom.conf redshift.conf "$(DESTDIR)$(PREFIX)/share/dwm/"
+	install -m 644 dunstrc wallpaper picom.conf "$(DESTDIR)$(PREFIX)/share/dwm/"
 	mkdir -p "$(DESTDIR)$(PREFIX)/share/xsessions"
 	sed 's|@PREFIX@|$(PREFIX)|g' jos.desktop > "$(DESTDIR)$(PREFIX)/share/xsessions/jos.desktop"
 

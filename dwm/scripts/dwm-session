@@ -210,11 +210,8 @@ if [ -n "$compositor_error" ]; then
 		timeout 2 dunstify -a dwm -u critical 'compositor unavailable' "$compositor_error" || :
 	fi
 fi
-redshift_config="$bindir/../share/dwm/redshift.conf"
-if [ -r "$bindir/redshift.conf" ]; then
-	redshift_config="$bindir/redshift.conf"
-fi
-start redshift -c "$redshift_config"
+# use the weather location unless the session specifies another latitude:longitude.
+start redshift -l "${DWM_LOCATION:-33.1959:-117.3798}" -t 6500:3500 -m randr
 start dwm-background
 start copyq
 secrets_owner=$(dbus-send --session --print-reply --reply-timeout=1000 \

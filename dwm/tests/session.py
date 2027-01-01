@@ -108,7 +108,7 @@ esac
     assert f'xss-lock -- {bindir}/dwm-action lock' in lines
     assert f'dunst -conf {bindir}/../share/dwm/dunstrc' in lines
     assert f'picom --config {bindir}/../share/dwm/picom.conf' in lines
-    assert f'redshift -c {bindir}/../share/dwm/redshift.conf' in lines
+    assert 'redshift -l 33.1959:-117.3798 -t 6500:3500 -m randr' in lines
     assert 'status ' in lines
     assert 'lxpolkit ' in lines
     assert 'nextcloud --background' in lines
