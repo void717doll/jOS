@@ -113,16 +113,22 @@ def show_history():
         except (TypeError, ValueError):
             return 0
 
+    groups = {}
     for notification in sorted(notifications, key=newest_first, reverse=True):
         app = clean(notification['app'])
-        summary = clean(notification['summary'])
-        body = clean(notification['body'])
+        groups.setdefault(app, []).append(notification)
+
+    for app, items in groups.items():
         print('\n' + '-' * 72)
-        print(textwrap.fill(f'[{app}]', width=72))
-        if summary:
-            print(textwrap.fill(summary, width=72))
-        if body:
-            print(textwrap.fill(body, width=70, subsequent_indent='  '))
+        print(textwrap.fill(f'{app} ({len(items)})', width=72))
+        for notification in items:
+            summary = clean(notification['summary'])
+            body = clean(notification['body'])
+            print()
+            if summary:
+                print(textwrap.fill(summary, width=72))
+            if body:
+                print(textwrap.fill(body, width=72, initial_indent='  ', subsequent_indent='  '))
     print('\npress enter to close', flush=True)
     try:
         input()

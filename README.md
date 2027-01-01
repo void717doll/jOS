@@ -19,7 +19,9 @@ why dwm? idk. lol.
 - **focus and restart** — keep typing when a new window opens. restart dwm
   without losing open apps, workspaces or window positions.
 - **status bar** — wi-fi, bluetooth, weather, updates, battery history and power
-  profiles. click the bell for history, middle-click for do not disturb.
+  profiles. click the bell for history grouped by app, middle-click for do not disturb.
+- **night light** — warms at sunset and clears at sunrise. defaults to oceanside, california.
+  set `DWM_LOCATION=latitude:longitude` before starting the session to change it.
 - **power saver** — kicks in at 20% on battery. plug in to restore the previous profile.
 - **audio** — right-click volume to switch outputs. disconnecting the selected headphones pauses media in mpris players. do not disturb silences device alerts.
 - **extras** — shared themes for dwm, st and dmenu, clipboard history,

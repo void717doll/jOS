@@ -448,4 +448,20 @@ with open(os.environ['BAR_LOG'], 'a') as output:
     pid = int((root / 'monitor.pid').read_text())
     assert not Path(f'/proc/{pid}').exists(), 'device monitor survived status shutdown'
 
-print('status colors, battery thresholds and alert suppression, device events, fallback polling, monitor cleanup and control popups: passed (commands mocked)')
+    history = [
+        {'appname': 'mail', 'summary': 'older', 'timestamp': 1},
+        {'appname': 'chat', 'summary': 'middle', 'timestamp': 2},
+        {'appname': {'data': 'mail'}, 'summary': 'latest', 'timestamp': 3},
+        {'appname': 'dwm-audio', 'summary': 'hidden', 'timestamp': 4},
+    ]
+    Path(str(trace) + '.history').write_text(json.dumps(history))
+    script(bindir / 'dunstctl', 'cat "$TRACE.history"')
+    script(status, 'exit 0')
+    helper = bindir / 'dwm-notifications'
+    assert subprocess.check_output([helper, '--count'], env=env).strip() == b'3'
+    shown = subprocess.check_output([helper, '--show'], env=env, text=True, input='\n')
+    assert shown.count('mail (2)') == 1 and 'hidden' not in shown
+    assert shown.index('latest') < shown.index('older') < shown.index('chat (1)') < shown.index('middle')
+    assert subprocess.check_output([helper, '--count'], env=env).strip() == b'0'
+
+print('status, grouped notification history, battery alerts and device events: passed (commands mocked)')
