@@ -27,7 +27,7 @@ check python3 'clock calendar'
 check pactl 'audio keys'
 check powerprofilesctl 'battery power profiles'
 check dbus-send 'media keys'
-check dmenu 'screenshot chooser'
+check dusk-menu 'desktop menus'
 check wmctrl 'clickable window list across workspaces'
 check gio 'desktop applications'
 if ! python3 -c 'import gi; gi.require_version("Gtk", "3.0")' 2>/dev/null; then

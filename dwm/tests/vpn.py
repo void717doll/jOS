@@ -48,7 +48,7 @@ case "$*" in
 *) exit 9;;
 esac
 ''')
-    script(bindir / 'dmenu', '''while IFS= read -r line; do printf '%s\n' "$line"; done > "$MENU"
+    script(bindir / 'dusk-menu', '''while IFS= read -r line; do printf '%s\n' "$line"; done > "$MENU"
 printf '%s\n' "$CHOICE"
 exit "${CANCEL:-0}"
 ''')

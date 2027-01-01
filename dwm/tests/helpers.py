@@ -147,7 +147,7 @@ printf '64 bytes from 192.0.2.1: icmp_seq=1 ttl=64 time=43.1 ms\n'
     (wallpapers / 'flowers').mkdir(parents=True)
     for name in ('flowers/red flower.jpg', 'blue.PNG', 'not an image.txt', 'line\nbreak.png'):
         (wallpapers / name).touch()
-    script(bindir / 'dmenu', '''
+    script(bindir / 'dusk-menu', '''
 case "$*" in
 *'wallpaper directory:'*) cat > "$TRACE.menu-dirs"; choice=${DIR_CHOICE:-${CHOICE:-}};;
 *'wallpaper:'*) cat > "$TRACE.menu-files"; choice=${FILE_CHOICE:-${CHOICE:-}};;
@@ -233,7 +233,7 @@ exit "${CANCEL:-0}"
     resources.write_text('*.font: monospace:size=12\nst.background: #121212\n')
     database = root / 'database'
     database.write_text(resources.read_text() + 'Xft.dpi: 96\n')
-    script(bindir / 'dmenu', 'cat > "$TRACE.themes"\n[ -n "$CHOICE" ]\nprintf "%s\\n" "$CHOICE"\n')
+    script(bindir / 'dusk-menu', 'cat > "$TRACE.themes"\n[ -n "$CHOICE" ]\nprintf "%s\\n" "$CHOICE"\n')
     script(bindir / 'xrdb', r'''
 case "$*" in
 *'-query') cat "$DATABASE" ;;
@@ -293,7 +293,7 @@ case "$*" in
 esac
 """)
     script(bindir / 'xprop', 'exit 0\n')
-    script(bindir / 'dmenu', r"""
+    script(bindir / 'dusk-menu', r"""
 if [ "$5" = 2 ]; then
     cat > "$TRACE.confirm"
     printf '%s\n' "$CONFIRM"

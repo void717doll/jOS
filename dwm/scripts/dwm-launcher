@@ -4,41 +4,9 @@ import shutil
 import subprocess
 import sys
 
-import gi
-gi.require_version('Gtk', '3.0')
-gi.require_version('Gdk', '3.0')
-from gi.repository import Gdk, Gio, GLib, Gtk
-import dwm_theme
+from dusk_menu import Gdk, Gio, GLib, Gtk, Menu
 
 GLib.set_prgname('dwm-launcher')
-favorite_bg = dwm_theme.apply()
-window = Gtk.Window(title='applications')
-window.set_position(Gtk.WindowPosition.CENTER)
-window.set_default_size(600, 318)
-window.set_skip_taskbar_hint(True)
-box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-window.add(box)
-search = Gtk.Entry()
-box.pack_start(search, False, False, 0)
-scroll = Gtk.ScrolledWindow(vexpand=True)
-scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-box.add(scroll)
-results = Gtk.TreeView(headers_visible=False, enable_search=False, activate_on_single_click=True,
-                       can_focus=False, fixed_height_mode=True)
-column = Gtk.TreeViewColumn()
-column.set_sizing(Gtk.TreeViewColumnSizing.FIXED)
-icon = Gtk.CellRendererPixbuf(stock_size=Gtk.IconSize.MENU, width=30, height=22)
-column.pack_start(icon, False)
-column.add_attribute(icon, 'gicon', 3)
-column.add_attribute(icon, 'cell-background', 1)
-label = Gtk.CellRendererText(ellipsize=3, height=22, xpad=2)
-column.pack_start(label, True)
-column.add_attribute(label, 'text', 0)
-column.add_attribute(label, 'cell-background', 1)
-results.append_column(column)
-scroll.add(results)
-message = Gtk.Label()
-box.pack_end(message, False, False, 0)
 theme = Gtk.IconTheme.get_default()
 favorites = sys.argv[1].split(',') if len(sys.argv) > 1 else []
 apps = []
@@ -66,12 +34,9 @@ for name in favorites:
 apps = preferred + apps
 
 
-def update(entry):
-    query = entry.get_text().strip().casefold()
-    model = Gtk.ListStore(str, str, object, Gio.Icon)
+def search(query):
+    query = query.casefold()
     if query.startswith('>'):
-        results.set_model(model)
-        message.hide()
         return
     words = query.split()
     matches = [item for item in apps if all(word in item[2] for word in words)]
@@ -84,62 +49,17 @@ def update(entry):
         if not image:
             icon_name = 'spotify-client' if executable == 'spotify' else executable
             image = Gio.ThemedIcon.new(icon_name if theme.has_icon(icon_name) else 'application-x-executable')
-        model.append([name if favorite else app.get_display_name(),
-                      favorite_bg if favorite else None, app, image])
-    results.set_model(model)
-    if matches:
-        results.set_cursor(0)
-    message.set_text('no matching apps')
-    message.set_visible(not matches)
+        yield name if favorite else app.get_display_name(), app, image, favorite
 
 
-def launch(*args):
-    model, row = results.get_selection().get_selected()
-    command = search.get_text().strip()
-    try:
-        if command.startswith('>') and command[1:].strip():
-            subprocess.Popen([os.environ.get('SHELL') or '/bin/sh', '-c', command[1:].strip()])
-        elif row:
-            model[row][2].launch([], window.get_display().get_app_launch_context())
-        else:
-            return
-    except (GLib.Error, OSError) as error:
-        message.set_text(str(error))
-        message.show()
-        return
-    window.destroy()
-
-
-def keypress(widget, event):
-    if event.keyval in (Gdk.KEY_Escape, Gdk.KEY_Super_L, Gdk.KEY_Super_R):
-        window.destroy()
-        return True
-    if event.keyval not in (Gdk.KEY_Up, Gdk.KEY_Down):
+def launch(app, command):
+    if command.startswith('>') and command[1:].strip():
+        subprocess.Popen([os.environ.get('SHELL') or '/bin/sh', '-c', command[1:].strip()])
+    elif app:
+        app.launch([], Gdk.Display.get_default().get_app_launch_context())
+    else:
         return False
-    path, _ = results.get_cursor()
-    if path is not None:
-        step = 1 if event.keyval == Gdk.KEY_Down else -1
-        index = path.get_indices()[0] + step
-        if 0 <= index < len(results.get_model()):
-            results.set_cursor(index)
     return True
 
 
-def hover(view, event):
-    hit = view.get_path_at_pos(int(event.x), int(event.y))
-    if hit and hit[0] != view.get_cursor()[0]:
-        view.set_cursor(hit[0])
-
-
-results.connect('motion-notify-event', hover)
-search.connect('changed', update)
-search.connect('activate', launch)
-results.connect('row-activated', launch)
-window.connect('key-press-event', keypress)
-window.connect('focus-out-event', lambda widget, event: widget.destroy())
-window.connect('destroy', lambda widget: Gtk.main_quit())
-message.set_no_show_all(True)
-update(search)
-window.show_all()
-search.grab_focus()
-Gtk.main()
+Menu('applications', 12, search, launch, icons=True).run()

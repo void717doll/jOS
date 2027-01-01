@@ -195,7 +195,7 @@ esac
     assert trace.read_text().splitlines()[-1] == 'portal-read', 'helpers started after the window manager failed'
     assert (root / 'state/dwm/session.previous.log').is_file()
 
-    script(bindir / 'dmenu', 'printf "%s\\n" "$*" > "$TRACE.menu-args"\n'
+    script(bindir / 'dusk-menu', 'printf "%s\\n" "$*" > "$TRACE.menu-args"\n'
            'cat > "$TRACE.menu"\n'
            'printf "%s\\n" "$CHOICE"\n')
     (root / 'profile').write_text('balanced\n')
@@ -325,7 +325,7 @@ esac
     subprocess.run([bindir / 'dwm-action', 'PlayPause'], env=dict(env, PLAYERS='no'), check=True)
     assert not trace.read_text()
 
-    script(bindir / 'dmenu', 'cat > "$TRACE.menu"\nprintf "%s\\n" "$CHOICE"\n')
+    script(bindir / 'dusk-menu', 'cat > "$TRACE.menu"\nprintf "%s\\n" "$CHOICE"\n')
     script(bindir / 'xclip', 'cat > "$TRACE.clip"\n')
     subprocess.run([bindir / 'dwm-action', 'emoji'], env=dict(env, CHOICE='😀 grinning face'), check=True)
     assert '😀 grinning face' in Path(str(trace) + '.menu').read_text()
@@ -381,12 +381,5 @@ esac
         os.close(fd)
     assert trace.read_text().count('xset s reset') == 2
     assert not (root / 'awake.media').exists()
-
-    env['PATH'] = f'{project.parent / "dmenu"}:/usr/bin:/bin'
-    result = subprocess.run([project.parent / 'dmenu/dmenu_path'], env=env,
-                            check=True, capture_output=True, text=True)
-    assert not result.stderr, result.stderr
-    assert 'dmenu' in result.stdout.splitlines()
-    assert (root / 'cache/dmenu_run').is_file()
 
 print('startup, locking, failure cleanup, controls, wallpaper, media, emoji and flameshot capture: passed (desktop commands mocked)')

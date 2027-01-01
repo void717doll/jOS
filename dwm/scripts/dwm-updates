@@ -74,7 +74,7 @@ case "${1:-}" in
 	;;
 '')
 	while :; do
-		choice=$(printf 'cancel\nlist packages\nupdate\n' | dmenu -i -p 'updates:') || exit 0
+		choice=$(printf 'cancel\nlist packages\nupdate\n' | dusk-menu -i -p 'updates:') || exit 0
 		case "$choice" in
 		'list packages')
 			[ -r "$packages" ] || check || :
@@ -84,7 +84,7 @@ case "${1:-}" in
 				printf 'no packages to update\n'
 			else
 				cat "$packages"
-			fi | dmenu -i -l 12 -p 'packages:' >/dev/null || :
+			fi | dusk-menu -i -l 12 -p 'packages:' >/dev/null || :
 			;;
 		update) exec st -n dwm-updates -T 'system updates' -e "$0" --install ;;
 		*) exit 0 ;;

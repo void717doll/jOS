@@ -66,7 +66,7 @@ else:
     sys.exit(9)
 ''')
     (bindir / 'nmcli').chmod(0o755)
-    script(bindir / 'dmenu', 'for prompt do :; done\nprintf "%s\\n" "$prompt" > "$MENU.prompt"\n'
+    script(bindir / 'dusk-menu', 'for prompt do :; done\nprintf "%s\\n" "$prompt" > "$MENU.prompt"\n'
                             'cat > "$MENU"\nprintf "%s\\n" "$CHOICE"\nexit "${CANCEL:-0}"\n')
     script(bindir / 'dunstify', 'printf "%s\\n" "$*" > "$TRACE.notice"\n')
     script(bindir / 'st', '[ "$1" = -e ]\nshift\nexec "$@"\n')

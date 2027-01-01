@@ -38,7 +38,7 @@ rosé pine|191724 e0def4 524f67 26233a eb6f92 31748f f6c177 9ccfd8 c4a7e7 ebbcba
 EOF
 if [ "$#" -eq 0 ]; then
 	choice=$( { printf 'xresources\n'; cut -d '|' -f 1 "$work/palettes"; } |
-		dmenu -i -l 12 -p 'theme') || exit 0
+		dusk-menu -i -l 12 -p 'theme') || exit 0
 	[ -n "$choice" ] || exit 0
 	if [ "$choice" = xresources ]; then
 		if [ -r "$saved" ] && [ -r "$baseline" ]; then
@@ -66,15 +66,10 @@ if [ "$#" -eq 0 ]; then
 			print "st.cursor: #" c[3]
 			for (i = 0; i < 16; i++)
 				print "st.color" i ": #" c[i + 4]
-			for (i = 1; i <= 2; i++) {
-				app = i == 1 ? "dmenu" : "dwm"
-				print app ".background: #" c[1]
-				print app ".foreground: #" c[2]
-				print app ".selbackground: #" c[2]
-				print app ".selforeground: #" c[1]
-			}
-			print "dmenu.hpbackground: #" c[1]
-			print "dmenu.hpforeground: #" c[2]
+			print "dwm.background: #" c[1]
+			print "dwm.foreground: #" c[2]
+			print "dwm.selbackground: #" c[2]
+			print "dwm.selforeground: #" c[1]
 			print "dwm.bordercolor: #" c[12]
 			print "dwm.selbordercolor: #" c[2]
 			print "dwm.titlebackground: #" c[1]

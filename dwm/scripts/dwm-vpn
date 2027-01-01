@@ -4,7 +4,7 @@ export LC_ALL=C
 # openvpn is usually installed in sbin, outside the desktop user's path.
 export PATH="$PATH:/usr/sbin:/sbin"
 
-for program in openvpn nmcli dmenu; do
+for program in openvpn nmcli dusk-menu; do
 	command -v "$program" >/dev/null 2>&1 || exit 0
 done
 
@@ -61,7 +61,7 @@ if [ "${#labels[@]}" -eq 0 ]; then
 	notify 'no saved openvpn profiles in networkmanager'
 	exit 0
 fi
-choice=$(printf '%s\n' "${labels[@]}" | dmenu -i -l 10 -p 'openvpn:') || exit 0
+choice=$(printf '%s\n' "${labels[@]}" | dusk-menu -i -l 10 -p 'openvpn:') || exit 0
 for i in "${!labels[@]}"; do
 	[ "$choice" = "${labels[i]}" ] || continue
 	if [ "${actions[i]}" = disconnect ]; then

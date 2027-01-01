@@ -9,7 +9,7 @@ trap reset_hotcorner EXIT
 monitor=${1:-0}
 if [ "${2:-}" = --title ]; then
 	choice=$(printf '%s\n' "$5" "$4" minimize "$6" close | sed '/^$/d' |
-		dmenu -m "$monitor" -i -l 5 -p window) || exit 0
+		dusk-menu -m "$monitor" -i -l 5 -p window) || exit 0
 	case $choice in
 	maximize|restore|minimize|tile|float|detach|close)
 		xprop -id "$3" -f _DWM_TITLE_ACTION 8s -set _DWM_TITLE_ACTION "$choice" ;;
@@ -18,7 +18,7 @@ if [ "${2:-}" = --title ]; then
 fi
 
 if [ "${2:-}" = --group ]; then
-	choice=$(printf 'cancel\nclose all\n' | dmenu -m "$monitor" -l 2 -p "$3") || exit 0
+	choice=$(printf 'cancel\nclose all\n' | dusk-menu -m "$monitor" -l 2 -p "$3") || exit 0
 	shift 3
 	[ "$choice" != 'close all' ] || dwm -close "$@"
 	exit 0
@@ -66,7 +66,7 @@ END {
 pick() {
 	status=0
 	selection=$(printf '%s\n' "$1" | awk -F '\t' -v field="$2" '!seen[$field]++ { print $field }' |
-		dmenu -m "$monitor" -i -l 12 -p "$3" -close) || status=$?
+		dusk-menu -m "$monitor" -i -l 12 -p "$3" -close) || status=$?
 	case $status in
 	0|2) ;;
 	*) exit 0 ;;
@@ -80,7 +80,7 @@ case $matches in
 *'
 '*)
 	if [ "$status" = 2 ]; then
-		confirm=$(printf 'cancel\nclose all %s\n' "$selection" | dmenu -m "$monitor" -i -l 2 -p 'confirm') || exit 0
+		confirm=$(printf 'cancel\nclose all %s\n' "$selection" | dusk-menu -m "$monitor" -i -l 2 -p 'confirm') || exit 0
 		[ "$confirm" = "close all $selection" ] || exit 0
 	else
 		pick "$matches" 3 'pick window'

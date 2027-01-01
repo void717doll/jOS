@@ -2718,6 +2718,21 @@ loadresources(int reload)
 	}
 }
 
+static void
+exportpalette(void)
+{
+	XRenderColor panel[] = {
+		scheme[SchemeNorm][ColFg].color, scheme[SchemeNorm][ColBg].color,
+		scheme[SchemeNorm][ColBorder].color, scheme[SchemeSel][ColFg].color,
+		scheme[SchemeSel][ColBg].color,
+	};
+	char palette[8 * LENGTH(panel) + 1];
+	for (size_t i = 0; i < LENGTH(panel); i++)
+		snprintf(palette + 8 * i, 9, "#%02x%02x%02x ",
+		         panel[i].red >> 8, panel[i].green >> 8, panel[i].blue >> 8);
+	setenv("DWM_PALETTE", palette, 1);
+}
+
 void
 setup(int restoring)
 {
@@ -2805,6 +2820,7 @@ setup(int restoring)
 		scheme[i] = drw_scm_create(drw, colors[i], 3);
 	for (i = 0; i < LENGTH(titlescheme); i++)
 		titlescheme[i] = drw_scm_create(drw, titlecolors[i], 3);
+	exportpalette();
 	/* init bars */
 	updatebars();
 	initsystray();
@@ -2891,20 +2907,6 @@ spawn(const Arg *arg)
 	if (arg->v == dmenucmd || arg->v == windowmenucmd)
 		snprintf(dmenumon, sizeof dmenumon, "%d", selmon->num);
 	if (fork() == 0) {
-		if (arg->v == dmenucmd || arg->v == notificationcmd) {
-			XRenderColor panel[] = {
-				scheme[SchemeNorm][ColFg].color, scheme[SchemeNorm][ColBg].color,
-				scheme[SchemeNorm][ColBorder].color, scheme[SchemeSel][ColFg].color,
-				scheme[SchemeSel][ColBg].color,
-			};
-			char palette[8 * LENGTH(panel) + 1];
-			for (size_t i = 0; i < LENGTH(panel); i++)
-				snprintf(palette + 8 * i, 9, "#%02x%02x%02x ",
-				         panel[i].red >> 8, panel[i].green >> 8, panel[i].blue >> 8);
-			setenv("DWM_PALETTE", palette, 1);
-		}
-		if (arg->v == dmenucmd)
-			setenv("DWM_DMENU_ACCENT", colors[SchemeSel][ColBg], 1);
 		if (dpy)
 			close(ConnectionNumber(dpy));
 		setsid();
@@ -3753,6 +3755,7 @@ update_scheme(void)
 		drw_scm_free(drw, scheme[i], 3);
 		scheme[i] = drw_scm_create(drw, colors[i], 3);
 	}
+	exportpalette();
 	for (m = mons; m; m = m->next)
 		for (Client *c = m->clients; c; c = c->next) {
 			c->paintedheight = 0;

@@ -44,7 +44,7 @@ def pick_output():
     if not choices:
         subprocess.run(['dunstify', 'no audio outputs available'], timeout=2)
         return
-    menu = subprocess.run(['dmenu', '-i', '-l', '8', '-p', 'audio output'],
+    menu = subprocess.run(['dusk-menu', '-i', '-l', '8', '-p', 'audio output'],
                           text=True, input='\n'.join(choices) + '\n', stdout=subprocess.PIPE)
     choice = menu.stdout.rstrip('\n')
     if menu.returncode or choice not in choices:

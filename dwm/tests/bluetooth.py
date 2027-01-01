@@ -83,7 +83,7 @@ elif a != ['--timeout', '8', 'scan', 'on']:
     sys.exit(9)
 state.write_text(json.dumps(s))
 ''')
-    script(bindir / 'dmenu', '''#!/usr/bin/env python3
+    script(bindir / 'dusk-menu', '''#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
 with open(os.environ['MENUS'], 'a') as out:

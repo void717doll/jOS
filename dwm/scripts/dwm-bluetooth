@@ -106,7 +106,7 @@ case "${1:-}" in
 ''|--scan|--forget) ;;
 *) exit 1 ;;
 esac
-command -v dmenu >/dev/null 2>&1 || fail 'bluetooth menu needs dmenu'
+command -v dusk-menu >/dev/null 2>&1 || fail 'bluetooth menu needs dusk-menu'
 controller=$(timeout 5 bluetoothctl show) || controller=
 if [[ ! "$controller" =~ Controller[[:space:]] ]] && ! blocked; then
 	fail 'no bluetooth controller available; check the bluetooth service or hardware switch'
@@ -164,7 +164,7 @@ if is_yes "$controller" Powered; then
 else
 	labels+=('enable bluetooth')
 fi
-choice=$(printf '%s\n' "${labels[@]}" | dmenu -i -l 10 -p "$prompt") || exit 0
+choice=$(printf '%s\n' "${labels[@]}" | dusk-menu -i -l 10 -p "$prompt") || exit 0
 case "$choice" in
 'forget a device') exec "$0" --forget ;;
 'scan for audio devices')
@@ -194,7 +194,7 @@ for i in "${!addresses[@]}"; do
 	case "${actions[i]}" in
 	disconnect) timeout 15 bluetoothctl disconnect "$address" || fail 'could not disconnect audio device' ;;
 	forget)
-		confirm=$(printf 'cancel\nforget\n' | dmenu -i -p "$choice?") || exit 0
+		confirm=$(printf 'cancel\nforget\n' | dusk-menu -i -p "$choice?") || exit 0
 		[ "$confirm" = forget ] || exit 0
 		timeout 5 bluetoothctl remove "$address" || fail 'could not forget audio device' ;;
 	pair|connect)

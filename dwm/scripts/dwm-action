@@ -40,7 +40,7 @@ power-profile)
 				printf '%s\n' "$label"
 			done
 			printf 'show usage\n'
-		} | dmenu -i -l 4 -p 'power profile'
+		} | dusk-menu -i -l 4 -p 'power profile'
 	) || exit 0
 	choice=${choice#selected: }
 	case "$choice" in
@@ -86,7 +86,7 @@ keep-awake)
 	fi
 	;;
 logout)
-	choice=$(printf 'cancel\nlog out\n' | dmenu -i -p 'session:') || exit 0
+	choice=$(printf 'cancel\nlog out\n' | dusk-menu -i -p 'session:') || exit 0
 	[ "$choice" = 'log out' ] || exit 0
 	exec xprop -root -f _DWM_LOGOUT 8s -set _DWM_LOGOUT yes
 	;;
@@ -183,7 +183,7 @@ emoji)
 	[ -r "$data" ] || fail 'emoji selection needs unicode-data'
 	command -v xclip >/dev/null 2>&1 || fail 'emoji selection needs xclip'
 	choice=$(awk -F '# ' '/; fully-qualified/ { sub(/ E[0-9.]+ /, " ", $2); print $2 }' "$data" |
-		dmenu -i -l 12 -p 'emoji:') || exit 0
+		dusk-menu -i -l 12 -p 'emoji:') || exit 0
 	[ -n "$choice" ] || exit 0
 	printf '%s' "${choice%% *}" | xclip -selection clipboard
 	;;

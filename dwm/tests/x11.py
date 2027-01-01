@@ -95,10 +95,11 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
     target.chmod(0o755)
     (applications / 'st.desktop').write_text(
         f'[Desktop Entry]\nType=Application\nName=terminal\nExec=st favorite\n')
-    env = dict(os.environ, PATH=f'{binpath}:{project}:{project.parent / "dmenu"}:/usr/bin:/bin',
+    env = dict(os.environ, PATH=f'{binpath}:{project}:/usr/bin:/bin',
                LAUNCH_LOG=str(launches), XDG_DATA_HOME=str(temporary / 'data'),
                XDG_STATE_HOME=str(temporary / 'state'))
-    (binpath / 'dwm-launcher').symlink_to(project / 'scripts/dwm-launcher')
+    for tool in ('dwm-launcher', 'dusk-menu'):
+        (binpath / tool).symlink_to(project / 'scripts' / tool)
     wm = server = compositor = None
     display = None
     readfd, writefd = os.pipe()
@@ -137,7 +138,10 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 return menu_window() is not None
 
             def menu_window():
-                return find_window(b'dmenu')
+                active = prop(root, '_NET_ACTIVE_WINDOW')
+                if active and b'dusk-menu' in prop(active[0], 'WM_CLASS'):
+                    return active[0]
+                return None
 
             def find_window(name):
                 parent, returned_root, children, count = W(), W(), P(W)(), U()
@@ -652,8 +656,22 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
             x.XDestroyWindow(display, third)
             x.XFlush(display)
             wait_for(lambda: focused_window() == second, 'focus lost after tile swap')
+            def pick(keys):
+                picker = subprocess.Popen(['dusk-menu', '-i', '-p', 'actions'], env=env,
+                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+                picker.stdin.write('cancel\nFocus this app\nclose all\n'.encode())
+                picker.stdin.close()
+                wait_for(menu_visible, 'action menu missing')
+                assert menu_window() not in prop(root, '_DWM_OVERVIEW_LIST')
+                for keysym in keys:
+                    chord(keysym)
+                return picker.wait(timeout=3), picker.stdout.read()
+
+            assert pick([0xff1b]) == (1, b'')
+            assert pick([ord('f'), 0xff0d]) == (0, b'Focus this app\n')
+            assert pick([ord('z'), 0xff0d, 0xff1b]) == (1, b'')
             for button in (0, 1, 2):
-                picker = subprocess.Popen(['dmenu', '-l', '1', '-close'], env=env,
+                picker = subprocess.Popen(['dusk-menu', '-l', '1', '-close'], env=env,
                                           stdin=subprocess.PIPE, stdout=subprocess.PIPE)
                 picker.stdin.write(b'first\n')
                 picker.stdin.close()

@@ -63,7 +63,7 @@ if [ "${1:-}" = --connect ] && [ "$#" -eq 3 ]; then
 	exit 0
 fi
 [ "$#" -eq 0 ] || exit 1
-command -v dmenu >/dev/null 2>&1 || fail 'wifi menu needs dmenu'
+command -v dusk-menu >/dev/null 2>&1 || fail 'wifi menu needs dusk-menu'
 radio=$(timeout 5 nmcli radio wifi) || fail 'could not read wifi radio; check that NetworkManager is running'
 labels=()
 ssids=()
@@ -123,7 +123,7 @@ if [ "$radio" = enabled ]; then
 else
 	radio_action='enable wifi'
 fi
-choice=$(printf '%s\n' "${disconnect[@]}" "${labels[@]}" "${scan_again[@]}" 'saved networks / hidden / advanced' 'vpn' "$radio_action" | dmenu -i -l 12 -p "$prompt") || exit 0
+choice=$(printf '%s\n' "${disconnect[@]}" "${labels[@]}" "${scan_again[@]}" 'saved networks / hidden / advanced' 'vpn' "$radio_action" | dusk-menu -i -l 12 -p "$prompt") || exit 0
 for i in "${!labels[@]}"; do
 	[ "$choice" = "${labels[i]}" ] || continue
 	terminal "$0" --connect "$device" "${ssids[i]}"
