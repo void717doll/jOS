@@ -410,6 +410,8 @@ static void (*handler[LASTEvent]) (XEvent *) = {
 	[ReparentNotify] = reparentnotify,
 	[UnmapNotify] = unmapnotify
 };
+static Atom overviewclients;
+static int tabschanged;
 static Atom wmatom[WMLast], netatom[NetLast], xatom[XLast], logoutatom, hotcorneratom, netwmdesktop, netwmpid;
 static int running = 1;
 static char *program;
@@ -1685,6 +1687,9 @@ manage(Window w, XWindowAttributes *wa, const SavedWindow *saved)
 	XChangeProperty(dpy, root, netatom[NetClientList], XA_WINDOW, 32, PropModeAppend,
 			(unsigned char *) &(c->win), 1);
 	XMoveResizeWindow(dpy, c->win, c->x + 2 * sw, c->y + titleheight(c), c->w, MAX(1, c->h - titleheight(c))); /* some windows require this */
+	if (!terminal)
+		XChangeProperty(dpy, root, overviewclients, XA_WINDOW, 32, PropModeAppend,
+		                (unsigned char *)&c->win, 1);
 	if (terminal) {
 		Tabs *pair = ecalloc(1, sizeof *pair);
 		pair->swallowed = 1;
@@ -2296,6 +2301,8 @@ run(void)
 		/* finish a burst before blocking or dispatching unrelated work. */
 		if (closing && !XPending(dpy))
 			finishcloses();
+		if (tabschanged && !closing)
+			updateclientlist();
 		if (hoverdeadline && !XPending(dpy)) {
 			struct pollfd fd = {.fd = ConnectionNumber(dpy), .events = POLLIN};
 			int delay = hoverdeadline - milliseconds();
@@ -2778,6 +2785,7 @@ setup(int restoring)
 	netatom[NetWMWindowTypeDialog] = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_DIALOG", False);
 	netatom[NetWMWindowTypeUtility] = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_UTILITY", False);
 	netatom[NetWMWindowTypeNotification] = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_NOTIFICATION", False);
+	overviewclients = XInternAtom(dpy, "_DWM_OVERVIEW_LIST", False);
 	netatom[NetClientList] = XInternAtom(dpy, "_NET_CLIENT_LIST", False);
 	netatom[NetWMFrameExtents] = XInternAtom(dpy, "_NET_FRAME_EXTENTS", False);
 	xatom[Manager] = XInternAtom(dpy, "MANAGER", False);
@@ -2819,8 +2827,10 @@ setup(int restoring)
 	/* EWMH support per view */
 	XChangeProperty(dpy, root, netatom[NetSupported], XA_ATOM, 32,
 			PropModeReplace, (unsigned char *) netatom, NetLast);
-	if (!restoring)
+	if (!restoring) {
 		XDeleteProperty(dpy, root, netatom[NetClientList]);
+		XDeleteProperty(dpy, root, overviewclients);
+	}
 	/* select events */
 	wa.cursor = cursor[CurNormal]->cursor;
 	wa.event_mask = KeyReleaseMask|SubstructureRedirectMask|SubstructureNotifyMask
@@ -3245,11 +3255,13 @@ void
 updateclientlist(void)
 {
 	int n = 0;
+	tabschanged = 0;
 	for (Monitor *m = mons; m; m = m->next)
 		for (Client *c = m->clients; c; c = c->next)
 			n++;
 	if (!n) {
 		XDeleteProperty(dpy, root, netatom[NetClientList]);
+		XDeleteProperty(dpy, root, overviewclients);
 		return;
 	}
 	Window *list = ecalloc(n, sizeof *list);
@@ -3258,6 +3270,14 @@ updateclientlist(void)
 		for (Client *c = m->clients; c; c = c->next)
 			list[n++] = c->win;
 	XChangeProperty(dpy, root, netatom[NetClientList], XA_WINDOW, 32,
+	                PropModeReplace, (unsigned char *)list, n);
+	/* keep all clients discoverable by ewmh, but only preview the active tab. */
+	n = 0;
+	for (Monitor *m = mons; m; m = m->next)
+		for (Client *c = m->clients; c; c = c->next)
+			if (!TABHIDDEN(c))
+				list[n++] = c->win;
+	XChangeProperty(dpy, root, overviewclients, XA_WINDOW, 32,
 	                PropModeReplace, (unsigned char *)list, n);
 	free(list);
 }

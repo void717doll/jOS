@@ -608,7 +608,7 @@ main(int argc, char **argv)
 	if (pixmap)
 		wallpaper = *pixmap;
 	XFree(pixmap);
-	clients = XInternAtom(dpy, "_NET_CLIENT_LIST", False);
+	clients = XInternAtom(dpy, "_DWM_OVERVIEW_LIST", False);
 	active = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False);
 	desktop = XInternAtom(dpy, "_NET_WM_DESKTOP", False);
 	title = XInternAtom(dpy, "_NET_WM_NAME", False);

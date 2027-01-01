@@ -80,6 +80,7 @@ addtab(Tabs *t, Client *c)
 	t->items = items;
 	t->items[t->count++] = c;
 	c->tabs = t;
+	tabschanged = 1;
 	c->tabwidth = 0;
 	grabtabkeys(c);
 }
@@ -109,6 +110,7 @@ selecttab(Tabs *t, int index)
 
 	if (old == c)
 		return;
+	tabschanged = 1;
 	swaptiles(old, c);
 	t->selected = index;
 	c->isfloating = old->isfullscreen ? old->oldstate : old->isfloating;
@@ -152,6 +154,7 @@ removetab(Client *c, int destroyed)
 	t->count--;
 	memmove(t->items + i, t->items + i + 1, (t->count - i) * sizeof *t->items);
 	c->tabs = NULL;
+	tabschanged = 1;
 	c->paintedheight = 0;
 	if (!destroyed)
 		grabtabkeys(c);

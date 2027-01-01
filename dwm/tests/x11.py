@@ -823,6 +823,7 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
             selected = focused_window()
             other = third if selected == second else second
             assert selected in (second, third)
+            assert prop(root, '_DWM_OVERVIEW_LIST') == [selected]
             frame = geometry(selected)
             assert prop(selected, '_NET_FRAME_EXTENTS') == [1, 1, 33, 1]
             def title_pixel(w, fraction):
@@ -844,6 +845,7 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
             chord(0xffeb, 0xffe1, 0xff53)
             wait_for(lambda: focused_window() == other, 'next tab did not get focus')
             assert geometry(other) == frame and not visible(selected)
+            wait_for(lambda: prop(root, '_DWM_OVERVIEW_LIST') == [other], 'overview kept inactive tab')
             chord(0xffe3, 0xff09)
             wait_for(lambda: focused_window() == selected, 'ctrl+tab did not switch back')
             restart()
@@ -868,6 +870,8 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
             chord(0xffeb, 0xffe1, ord('t'))
             detach()
             wait_for(lambda: visible(second) and visible(third), 'detach lost a window')
+            wait_for(lambda: set(prop(root, '_DWM_OVERVIEW_LIST')) == {second, third},
+                     'overview missed detached tab')
             assert focused_window() == selected
             x.XSync(display, 1)
             chord(0xffe3, 0xff09)
