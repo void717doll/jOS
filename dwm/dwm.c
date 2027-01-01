@@ -634,8 +634,8 @@ buttonpress(XEvent *e)
 			return;
 		focus(c);
 		restack(c->mon);
-		if (ev->button == Button1 && (c->isfloating || !c->mon->lt[c->mon->sellt]->arrange))
-			movemouse(NULL);
+		if (ev->button == Button1)
+			movemouse(&(Arg){.v = ev});
 		return;
 	}
 	click = ClkRootWin;
@@ -1824,6 +1824,7 @@ void
 movemouse(const Arg *arg)
 {
 	int x, y, ocx, ocy, nx, ny, rw, rh, moved = 0;
+	const XButtonEvent *title = arg ? arg->v : NULL;
 	Client *c;
 	Monitor *m;
 	XEvent ev;
@@ -1839,7 +1840,10 @@ movemouse(const Arg *arg)
 	if (XGrabPointer(dpy, root, False, MOUSEMASK, GrabModeAsync, GrabModeAsync,
 			 None, cursor[CurMove]->cursor, CurrentTime) != GrabSuccess)
 		return;
-	if (!getrootptr(&x, &y)) {
+	if (title) {
+		x = title->x_root;
+		y = title->y_root;
+	} else if (!getrootptr(&x, &y)) {
 		XUngrabPointer(dpy, CurrentTime);
 		return;
 	}
@@ -1853,6 +1857,13 @@ movemouse(const Arg *arg)
 			break;
 		case MotionNotify:
 		case ButtonRelease:
+			/* events queued before the root grab still use titlebar coordinates. */
+			if (title) {
+				ev.xmotion.x = ev.xmotion.x_root;
+				ev.xmotion.y = ev.xmotion.y_root;
+			}
+			if (title && (c->tabs || (!c->isfloating && c->mon->lt[c->mon->sellt]->arrange)))
+				break;
 			if (ev.type == MotionNotify && (ev.xmotion.time - lasttime) <= (1000 / refreshrate))
 				continue;
 			lasttime = ev.xmotion.time;
@@ -1890,6 +1901,9 @@ movemouse(const Arg *arg)
 		}
 	} while (ev.type != ButtonRelease);
 	XUngrabPointer(dpy, CurrentTime);
+	if (title && (abs(ev.xbutton.x - x) > 5 || abs(ev.xbutton.y - y) > 5)
+	    && droptab(c, ev.xbutton.x, ev.xbutton.y))
+		return;
 	if (moved)
 		arrange(c->mon);
 	if ((m = recttomon(c->x, c->y, c->w, c->h)) != selmon) {

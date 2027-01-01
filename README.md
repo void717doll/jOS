@@ -101,6 +101,9 @@ are linux-only.
 | `ctrl+1`–`9`, `ctrl+0` | select tabs 1–10 |
 | `ctrl+shift+j` / `ctrl+shift+k` | move the selected tab left / right |
 | click / scroll on the titlebar | select a tab / cycle tabs |
+| drag a tab along the bar / off the bar | reorder / detach |
+| drag a tab or blank titlebar onto another titlebar | merge on the same monitor |
+| `super` + left drag in a window | move the whole group |
 | right-click / middle-click a tab | detach / close |
 | `ctrl+shift+w` | close the selected tab |
 | `super+shift+q` | close the focused window |

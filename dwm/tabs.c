@@ -167,6 +167,24 @@ removetab(Client *c, int destroyed)
 }
 
 static void
+jointab(Client *target, Client *c, int activate)
+{
+	Tabs *t = target->tabs;
+
+	if (!t) {
+		t = ecalloc(1, sizeof *t);
+		addtab(t, target);
+	}
+	addtab(t, c);
+	updateclientdesktop(target);
+	target->tabwidth = 0;
+	if (activate)
+		selecttab(t, t->count - 1);
+	focus(activetab(t));
+	arrange(c->mon);
+}
+
+static void
 grouptabs(const Arg *arg)
 {
 	Client *c = selmon->sel, *other;
@@ -181,21 +199,10 @@ grouptabs(const Arg *arg)
 	         (c->tabs && other->tabs) ||
 	         (!c->isfloating && selmon->lt[selmon->sellt]->arrange && other->isfloating));
 
-	Tabs *t = c->tabs ? c->tabs : other->tabs;
-	if (!t) {
-		t = ecalloc(1, sizeof *t);
-		addtab(t, c);
-	}
-	if (c->tabs) {
-		addtab(t, other);
-		c->tabwidth = 0;
-	} else {
-		addtab(t, c);
-		selecttab(t, t->count - 1);
-	}
-	updateclientdesktop(c);
-	focus(c);
-	arrange(selmon);
+	if (other->tabs)
+		jointab(other, c, 1);
+	else
+		jointab(c, other, 0);
 }
 
 static void
@@ -212,6 +219,68 @@ ungrouptab(const Arg *arg)
 }
 
 static int
+tabindexat(Client *c, int x)
+{
+	int first, count;
+
+	tabrange(c, &first, &count);
+	return first + ((x + 1) * count - 1) / c->w;
+}
+
+static void
+movetab(Client *c, int index)
+{
+	Tabs *t = c->tabs;
+	int from = t->selected;
+
+	if (index < from)
+		memmove(t->items + index + 1, t->items + index, (from - index) * sizeof *t->items);
+	else if (index > from)
+		memmove(t->items + from, t->items + from + 1, (index - from) * sizeof *t->items);
+	t->items[index] = c;
+	t->selected = index;
+	c->tabwidth = 0;
+	drawtitlebar(c);
+}
+
+static int
+droptab(Client *c, int x, int y)
+{
+	Monitor *m = c->mon;
+
+	if (c->dialog)
+		return 0;
+	for (Client *target = m->stack; target; target = target->snext) {
+		if (!ISVISIBLE(target) || (target == c && !c->tabs))
+			continue;
+		int dx = x - target->x - target->bw;
+		if (dx < 0 || dx >= target->w || y < target->y || y >= target->y + HEIGHT(target))
+			continue;
+		if (!target->titlemapped || target->dialog || y >= target->y + titleheight(target))
+			break;
+		if (target == c) {
+			movetab(c, tabindexat(c, dx));
+		} else {
+			if (c->tabs)
+				removetab(c, 0);
+			jointab(target, c, 1);
+		}
+		return 1;
+	}
+	if (!c->tabs)
+		return 0;
+	removetab(c, 0);
+	if (c->isfloating || !m->lt[m->sellt]->arrange) {
+		c->snapmode = 0;
+		resizefloatingclient(c, MIN(x - c->w / 2, m->wx + m->ww - WIDTH(c)),
+		                     MIN(y - titleheight(c) / 2, m->wy + m->wh - HEIGHT(c)), c->w, c->h);
+	}
+	focus(c);
+	arrange(m);
+	return 1;
+}
+
+static int
 tabkey(Client *c, KeySym key, unsigned int mask)
 {
 	Tabs *t = c->tabs;
@@ -222,11 +291,7 @@ tabkey(Client *c, KeySym key, unsigned int mask)
 		if (key == XK_w || key == XK_F4) {
 			killclient(NULL);
 		} else if (key == XK_j || key == XK_k) {
-			t->items[t->selected] = t->items[index];
-			t->items[index] = c;
-			t->selected = index;
-			c->tabwidth = 0;
-			drawtitlebar(c);
+			movetab(c, index);
 		} else {
 			if (key >= XK_0 && key <= XK_9)
 				index = key == XK_0 ? 9 : key - XK_1;
@@ -242,12 +307,11 @@ static int
 tabclick(Client *c, XButtonEvent *ev)
 {
 	Tabs *t = c->tabs;
-	int first, count, index;
+	int index;
 
-	tabrange(c, &first, &count);
 	if (ev->x < 0 || ev->x >= c->w)
 		return 1;
-	index = first + ((ev->x + 1) * count - 1) / c->w;
+	index = tabindexat(c, ev->x);
 	if (ev->button == Button4 || ev->button == Button5)
 		index = (t->selected + (ev->button == Button4 ? -1 : 1) + t->count) % t->count;
 	else if (ev->button == Button2) {
@@ -257,7 +321,11 @@ tabclick(Client *c, XButtonEvent *ev)
 		focus(t->items[index]);
 		ungrouptab(NULL);
 		return 1;
-	} else if (ev->button != Button1 || index == t->selected)
+	} else if (ev->button == Button1) {
+		focus(t->items[index]);
+		movemouse(&(Arg){.v = ev});
+		return 1;
+	} else
 		return 0;
 	focus(t->items[index]);
 	return 1;

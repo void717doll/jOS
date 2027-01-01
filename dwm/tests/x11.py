@@ -764,6 +764,23 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
             left, top, width, _, _ = geometry(selected)
             drag(left + width * 5 // 6, top - 15, 0, 0)
             wait_for(lambda: focused_window() == fourth, 'click did not select tab')
+            drag(left + width * 5 // 6, top - 15, -2 * width // 3, 0)
+            chord(0xffe3, ord('1'))
+            wait_for(lambda: focused_window() == fourth, 'drag did not reorder tabs')
+            chord(0xffeb, 0xffe3, ord('t'))
+            left, top, width, _, _ = geometry(fourth)
+            drag(left + width // 6, top - 15, 0, 100)
+            wait_for(lambda: visible(fourth) and check_pair(), 'drag did not detach tab')
+            target = second if visible(second) else third
+            wait_for(lambda: geometry(target)[2] < width and geometry(fourth)[2] < width,
+                     'detached tiles did not finish arranging')
+            tx, ty, tw, _, _ = geometry(target)
+            sx, sy, sw, _, _ = geometry(fourth)
+            drag(sx + sw // 2, sy - 15, tx + tw // 2 - sx - sw // 2, ty - sy)
+            wait_for(lambda: geometry(fourth)[2] == width and visible(fourth) and sum(map(visible, windows)) == 1,
+                     'drag did not merge into existing tabs')
+            left, top, width, _, _ = geometry(fourth)
+            test.XTestFakeMotionEvent(display, 0, left + width * 5 // 6, top - 15, 0)
             test.XTestFakeButtonEvent(display, 3, True, 0)
             test.XTestFakeButtonEvent(display, 3, False, 0)
             x.XFlush(display)

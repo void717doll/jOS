@@ -163,7 +163,7 @@ int __wrap_XMaskEvent(Display *display, long mask, XEvent *event)
 {
 	assert(mouseevent < 2);
 	*event = (XEvent){.xmotion = {.type = mouseevent++ ? ButtonRelease : MotionNotify,
-		.x = motionx, .y = motiony, .time = 1000}};
+		.x = motionx, .y = motiony, .x_root = motionx, .y_root = motiony, .time = 1000}};
 	if (event->type == ButtonRelease) {
 		event->xbutton.x += releasex;
 		event->xbutton.y += releasey;
@@ -1040,7 +1040,7 @@ main(void)
 		for (size_t layout = 0; layout < LENGTH(layouts); layout++) {
 			m.lt[0] = &layouts[layout];
 			for (int floating = 0; floating <= 1; floating++) {
-				XEvent click = {.xbutton = {.window = c.titlebar, .button = Button1}};
+				XEvent click = {.xbutton = {.window = c.titlebar, .button = Button1, .x_root = 100, .y_root = 30}};
 				int releases = pointerreleases;
 				c.isfloating = floating;
 				resizeclient(&c, 10, 20, 300, 232);
@@ -1051,7 +1051,7 @@ main(void)
 				if (floating || !layouts[layout].arrange) {
 					assert(c.x == 60 && c.y == 80 && pointerreleases == releases + 1);
 				} else {
-					assert(c.x == 10 && c.y == 20 && pointerreleases == releases);
+					assert(c.x == 10 && c.y == 20 && pointerreleases == releases + 1);
 				}
 				click.xbutton.window = c.win;
 				raisedwindow = None;

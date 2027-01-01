@@ -26,7 +26,7 @@ createtitlebar(Client *c)
 {
 	XSetWindowAttributes attributes = {
 		.override_redirect = True,
-		.event_mask = ExposureMask|ButtonPressMask|EnterWindowMask|PointerMotionMask,
+		.event_mask = ExposureMask|EnterWindowMask|MOUSEMASK,
 		.background_pixel = titlescheme[0][ColBg].pixel
 	};
 
