@@ -142,21 +142,22 @@ def center(groups):
     GLib.set_prgname('dwm-notifications')
     dwm_theme.apply()
     window = Gtk.Window(title='notifications')
-    window.set_default_size(480, 520)
+    total = sum(map(len, groups.values()))
+    window.set_default_size(600, min(318, max(132, 26 * (len(groups) + total))) if total else 54)
     window.set_position(Gtk.WindowPosition.CENTER)
-    panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=12)
+    panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
     window.add(panel)
-    status = Gtk.Label(xalign=0, wrap=True)
+    status = Gtk.Label(xalign=0, wrap=True, margin=8, no_show_all=True)
     panel.pack_start(status, False, False, 0)
     scroll = Gtk.ScrolledWindow(vexpand=True)
     scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
     panel.add(scroll)
-    history = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    history = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
     scroll.add(history)
-    total = sum(map(len, groups.values()))
 
     def update_count():
-        status.set_text(f'{total} saved' if total else 'no notifications')
+        status.set_text('no notifications')
+        status.set_visible(total == 0)
 
     def action(button, command, item, row):
         nonlocal total
@@ -169,6 +170,7 @@ def center(groups):
             subprocess.run(['dunstctl', command, str(item['id'])], check=True, timeout=2)
         except (OSError, subprocess.SubprocessError):
             status.set_text('could not update notification history')
+            status.show()
             return
         group = row.get_parent()
         group.remove(row)
@@ -183,19 +185,26 @@ def center(groups):
         refresh_status()
 
     for app, items in groups.items():
-        heading = Gtk.Expander(label=f'{app} ({len(items)})', expanded=True)
+        heading = Gtk.Expander(label=f'{app} ({len(items)})', expanded=True, label_fill=True)
+        heading.set_name('group')
         history.pack_start(heading, False, False, 0)
         group = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         heading.add(group)
         for item in items:
-            row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5, margin=8)
+            summary = clean(item['summary'])
+            body = clean(item['body'])
+            title = ' '.join((summary or body or app).split())
+            row = Gtk.Expander(margin_start=14, label_fill=True)
+            row.set_label_widget(Gtk.Label(label=title, ellipsize=3, xalign=0, hexpand=True))
             group.add(row)
-            for text in (item['summary'], item['body']):
-                if text:
-                    row.add(Gtk.Label(label=clean(text), xalign=0, wrap=True, wrap_mode=2,
+            details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4,
+                              margin_start=25, margin_end=8, margin_bottom=6)
+            row.add(details)
+            if body:
+                details.add(Gtk.Label(label=body, xalign=0, wrap=True, wrap_mode=2,
                                       max_width_chars=46, selectable=True))
             buttons = Gtk.Box(spacing=6)
-            row.add(buttons)
+            details.add(buttons)
             for label, command in [('copy', 'copy'), ('show again', 'history-pop'), ('dismiss', 'history-rm')]:
                 if command != 'copy' and not str(item['id']).isdigit():
                     continue

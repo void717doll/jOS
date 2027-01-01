@@ -59,7 +59,7 @@ static const Rule rules[] = {
 	{ "dwm-calendar", NULL,   NULL,       0,            1,           -1 },
 	{ "dwm-weather",  NULL,   NULL,       0,            1,           -1 },
 	{ NULL,       "dwm-launcher", NULL,   0,            1,           -1 },
-	{ NULL, "dwm-notifications", NULL,    0,            1,           -1 },
+	{ NULL,       "dwm-notifications", NULL,    0,            1,           -1 },
 	{ NULL,       "dwm-terminal", NULL,   0,            1,           -1 },
 	{ NULL,       "dwm-updates", NULL,    0,            1,           -1 },
 	{ "pinentry", NULL,       NULL,       0,            1,           -1 },
@@ -92,17 +92,18 @@ static const Layout layouts[] = {
 #define SHCMD(cmd) { .v = (const char*[]){ "/bin/sh", "-c", cmd, NULL } }
 
 /* commands */
+static const char favorites[] = "st,firefox,code,dolphin,keepassxc,discord,spotify";
 static char dmenumon[16] = "0"; /* component of dmenucmd, manipulated in spawn() */
 #ifdef __OpenBSD__
 static const char *dmenucmd[] = {
 	"dmenu_run",
 	"-m", dmenumon,
 	"-i", "-l", "12",
-	"-hp", "st,firefox,code,dolphin,keepassxc,discord,spotify",
+	"-hp", favorites,
 	NULL
 };
 #else
-static const char *dmenucmd[] = { "dwm-launcher", NULL };
+static const char *dmenucmd[] = { "dwm-launcher", favorites, NULL };
 #endif
 static const char *notificationcmd[] = { "dwm-notifications", NULL };
 static const char *windowmenucmd[] = { "dwm-window-menu", dmenumon, NULL };

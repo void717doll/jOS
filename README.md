@@ -21,7 +21,7 @@ why dwm? idk. lol.
 - **focus and restart** — keep typing when a new window opens. restart dwm
   without losing open apps, workspaces or window positions.
 - **status bar** — wi-fi, bluetooth, weather, updates, battery history and power
-  profiles. click the bell to copy, replay or dismiss notifications grouped by app.
+  profiles. click the bell for grouped history. expand a message to copy, replay or dismiss it.
   middle-click for do not disturb.
 - **night light** — warms at sunset and clears at sunrise. defaults to oceanside, california.
   set `DWM_LOCATION=latitude:longitude` before starting the session to change it.
@@ -71,7 +71,7 @@ are linux-only.
 | --- | --- |
 | `super+enter` | open st |
 | `super+t` | summon the floating st scratchpad here or hide it when focused |
-| `super+space` | search apps or type `> command` to run a shell command |
+| `super+space` | search apps with favorites first, or type `> command` to run a shell command |
 | `super+f` | open dolphin |
 | `super+v` | open clipboard history |
 | `super+n` / `super+shift+n` | wi-fi / bluetooth audio |

@@ -12,20 +12,23 @@ gi.require_version('Gtk', '3.0')
 from gi.repository import GLib, Gtk
 
 
-def buttons(widget, label):
-    if isinstance(widget, Gtk.Button) and widget.get_label() == label:
-        yield widget
-    elif isinstance(widget, Gtk.Container):
+def children(widget):
+    yield widget
+    if isinstance(widget, Gtk.Container):
         for child in widget.get_children():
-            yield from buttons(child, label)
+            yield from children(child)
 
 
 def exercise():
     try:
         window = next(w for w in Gtk.Window.list_toplevels() if w.get_title() == 'notifications')
-        next(buttons(window, 'dismiss')).clicked()
-        next(buttons(window, 'show again')).clicked()
-        assert not list(buttons(window, 'dismiss'))
+        rows = [w for w in children(window) if isinstance(w, Gtk.Expander) and w.get_name() != 'group']
+        assert len(rows) == 2
+        for row, label in zip(rows, ('dismiss', 'show again')):
+            assert not row.get_expanded()
+            row.set_expanded(True)
+            next(w for w in children(row) if isinstance(w, Gtk.Button) and w.get_label() == label).clicked()
+        assert not any(isinstance(w, Gtk.Expander) for w in children(window))
     finally:
         Gtk.main_quit()
 

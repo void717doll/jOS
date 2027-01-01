@@ -93,6 +93,8 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
     target = binpath / 'test-launch'
     target.write_text('#!/bin/sh\necho "$1" >> "$LAUNCH_LOG"\n')
     target.chmod(0o755)
+    (applications / 'st.desktop').write_text(
+        f'[Desktop Entry]\nType=Application\nName=terminal\nExec=st favorite\n')
     env = dict(os.environ, PATH=f'{binpath}:{project}:{project.parent / "dmenu"}:/usr/bin:/bin',
                LAUNCH_LOG=str(launches), XDG_DATA_HOME=str(temporary / 'data'),
                XDG_STATE_HOME=str(temporary / 'state'))
@@ -788,6 +790,14 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 return bool(active and b'dwm-launcher' in prop(active[0], 'WM_CLASS'))
 
             assert not launcher_visible(), 'a meta chord opened the launcher'
+            terminal.write_text('#!/bin/sh\necho "$1" >> "$LAUNCH_LOG"\n')
+            terminal.chmod(0o755)
+            chord(0xffeb, ord(' '))
+            wait_for(launcher_visible, 'launcher did not open for favorites')
+            chord(0xff0d)
+            wait_for(launches.exists, 'first favorite did not launch')
+            assert launches.read_text().strip() == 'favorite'
+            launches.unlink()
             for cancel in (0xffeb, 0xff1b):
                 chord(0xffeb, ord(' '))
                 wait_for(launcher_visible, 'super+space did not open the launcher')
@@ -808,7 +818,7 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 chord(ord(letter))
             time.sleep(0.15)
             left, top, width, height, _ = geometry(prop(root, '_NET_ACTIVE_WINDOW')[0])
-            drag(left + width // 2, top + 76, 0, 0)
+            drag(left + width // 2, top + 42, 0, 0)
             wait_for(lambda: launches.read_text().splitlines() == ['josbeta', 'josalpha'],
                      'click did not launch the selected app')
             for _ in range(3):

@@ -22,11 +22,15 @@ def apply():
             transition: none;
         }}
         entry {{
-            padding: 4px 8px;
-            border: 1px solid {border};
+            padding: 0 9px;
+            min-height: 29px;
+            border: 0;
+            border-bottom: 1px solid {border};
             caret-color: {fg};
         }}
-        entry:focus {{ border-color: {selected_bg}; }}
+        expander title {{ padding: 1px 5px; }}
+        expander arrow {{ margin-right: 6px; }}
+        #group > title {{ background-color: mix({bg}, {fg}, 0.11); }}
         button {{
             border: 1px solid {border};
             padding: 2px 8px;
@@ -40,8 +44,12 @@ def apply():
             background-color: {selected_bg};
             color: {selected_fg};
         }}
-        treeview:hover:not(:selected) {{ background-color: mix({bg}, {fg}, 0.12); }}
+        undershoot, overshoot {{ background-color: transparent; }}
         scrollbar slider {{ background-color: {border}; min-width: 5px; }}
     """.encode())
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), style,
                                              Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    base, text = Gdk.RGBA(), Gdk.RGBA()
+    base.parse(bg)
+    text.parse(fg)
+    return Gdk.RGBA(*[a + (b - a) * 0.11 for a, b in zip(base, text)]).to_string()
