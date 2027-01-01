@@ -450,7 +450,8 @@ cacheclass(Client *c, XClassHint *hint)
 	const char *instance = hint->res_name ? hint->res_name : "";
 
 	c->panel = !strcmp(instance, "dwm-launcher") || !strcmp(instance, "dwm-notifications")
-	        || !strcmp(instance, "dusk-menu");
+	        || !strcmp(instance, "dusk-menu") || !strcmp(instance, "dwm-calendar")
+	        || !strcmp(instance, "dwm-weather");
 	c->ismpv = !strcmp(class, "mpv") || !strcmp(class, "Mpv") || !strcmp(instance, "mpv");
 	c->scratch = !strcmp(class, "dwm-scratchpad");
 	c->isark = !strcmp(class, "ark") || !strcmp(class, "Ark") || !strcmp(instance, "ark");

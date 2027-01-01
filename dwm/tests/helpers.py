@@ -3,7 +3,6 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 from datetime import date, timedelta
 
@@ -98,11 +97,6 @@ printf '64 bytes from 192.0.2.1: icmp_seq=1 ttl=64 time=43.1 ms\n'
                      '+72°F|Sunny\nerror', '+72°F|' + 'a' * 100):
         assert weather(response) == ' n/a'
     assert weather('+72°F|Sunny', WEATHER_FAIL='yes') == ' n/a'
-    script(bindir / 'st', 'printf "%s\\n" "$@" > "$TRACE.st"\n')
-    subprocess.run([project / 'scripts' / 'dwm-weather', '--forecast'], env=env, check=True)
-    assert Path(str(trace) + '.st').read_text().splitlines() == [
-        '-c', 'dwm-weather', '-t', 'weather', '-g', '54x20', '-e',
-        sys.executable, str(project / 'scripts' / 'dwm-weather'), '--show-forecast']
     forecast_dates = [(date.today() + timedelta(days=offset)).isoformat() for offset in range(7)]
     forecast = {
         'current': {'temperature_2m': 72, 'relative_humidity_2m': 55,
@@ -117,22 +111,16 @@ printf '64 bytes from 192.0.2.1: icmp_seq=1 ttl=64 time=43.1 ms\n'
                             capture_output=True, text=True, check=True)
     assert 'now: clear, 72°f (feels like 73°f)' in result.stdout
     assert '7-day forecast' in result.stdout and 'today      clear' in result.stdout
-    assert 'press enter to close\n' in result.stdout
     result = subprocess.run([project / 'scripts' / 'dwm-weather', '--show-forecast'],
                             env=dict(env, WEATHER_FAIL='yes'), input='\n',
                             capture_output=True, text=True, check=True)
-    assert result.stdout == 'could not load forecast\n\npress enter to close\n'
+    assert result.stdout == 'could not load forecast\n'
 
-    script(bindir / 'st', 'printf "%s\\n" "$@" > "$TRACE"\n')
-    subprocess.run([project / 'scripts' / 'dwm-calendar'], env=env, check=True)
-    assert trace.read_text().splitlines() == ['-c', 'dwm-calendar', '-t', 'calendar',
-                                            '-g', '36x22', '-e', str(project / 'scripts' / 'dwm-calendar'), '--show']
     calendar = subprocess.run([project / 'scripts' / 'dwm-calendar', '--show'], input='\n',
                               capture_output=True, text=True, check=True)
     weekdays = calendar.stdout.splitlines()[3]
     assert all(day in weekdays for day in ('su', 'mo', 'tu', 'we', 'th', 'fr', 'sa'))
     assert 'us federal holidays' in calendar.stdout
-    assert 'left/right: previous/next month' in calendar.stdout and 'q: close' in calendar.stdout
     fixed_calendar = bindir / 'calendar-fixed-date'
     fixed_calendar.write_text((project / 'scripts' / 'dwm-calendar').read_text().replace(
         'today = date.today()', 'today = date(2026, 10, 1)').replace(

@@ -1,16 +1,7 @@
 #!/usr/bin/env python3
 import calendar
 from datetime import date, timedelta
-import os
-from pathlib import Path
-import select
 import sys
-import termios
-import tty
-
-if '--show' not in sys.argv[1:]:
-    os.execlp('st', 'st', '-c', 'dwm-calendar', '-t', 'calendar', '-g', '36x22',
-              '-e', str(Path(__file__).resolve()), '--show')
 
 
 def nth_weekday(year, month, weekday, occurrence):
@@ -47,26 +38,15 @@ def federal_holidays(year):
     return observed
 
 
-holiday_labels = {
-    "new year's day": 'new year',
-    'martin luther king jr. day': 'mlk day',
-    "washington's birthday": 'wash. bday',
-    'memorial day': 'memorial',
-    'juneteenth': 'juneteenth',
-    'independence day': 'july 4',
-    'labor day': 'labor day',
-    'columbus day': 'columbus',
-    'veterans day': 'veterans',
-    'thanksgiving': 'thanks',
-    'christmas day': 'christmas',
-}
+def month_holidays(year, month):
+    return sorted(item for holiday_year in (year - 1, year, year + 1)
+                  for item in federal_holidays(holiday_year)
+                  if item[0].year == year and item[0].month == month)
 
 
 def render_month(year, month):
-    holidays = [item for holiday_year in (year - 1, year, year + 1)
-                for item in federal_holidays(holiday_year)
-                if item[0].year == year and item[0].month == month]
-    events = {holiday.day: holiday_labels[name] for holiday, name, _ in holidays}
+    holidays = month_holidays(year, month)
+    events = {holiday.day for holiday, _, _ in holidays}
     today = date.today()
     width = 34
     border = '+' + '-' * width + '+'
@@ -91,56 +71,83 @@ def render_month(year, month):
     for holiday, name, observed in holidays:
         suffix = ' (observed)' if observed else ''
         print(f'{holiday.day:2}  {name}{suffix}'.lower())
-    print('\nleft/right: previous/next month')
-    print('t: today   q: close', end='', flush=True)
 
 
-def read_key(fd):
-    key = os.read(fd, 1)
-    if key == b'\x1b':
-        ready, _, _ = select.select([fd], [], [], 0.08)
-        if ready:
-            if os.read(fd, 1) == b'[':
-                ready, _, _ = select.select([fd], [], [], 0.08)
-                if ready:
-                    key = os.read(fd, 1)
-                    if key == b'D':
-                        return 'previous'
-                    if key == b'C':
-                        return 'next'
-        return 'quit'
-    if key in (b'h', b'H'):
-        return 'previous'
-    if key in (b'l', b'L'):
-        return 'next'
-    if key in (b't', b'T'):
-        return 'today'
-    if key in (b'q', b'Q', b'\r', b'\n'):
-        return 'quit'
-    return ''
+def show_calendar():
+    from dwm_theme import Gdk, Gtk, panel
+
+    window = panel('calendar')
+    month = date.today().replace(day=1)
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5, margin=8)
+    window.add(box)
+    navigation = Gtk.Box(spacing=5)
+    box.add(navigation)
+    previous = Gtk.Button(label='‹')
+    heading = Gtk.Button(hexpand=True, tooltip_text='today')
+    following = Gtk.Button(label='›')
+    for button in (previous, heading, following):
+        navigation.add(button)
+    grid = Gtk.Grid(column_homogeneous=True, row_spacing=2)
+    box.add(grid)
+    for col, day in enumerate(('su', 'mo', 'tu', 'we', 'th', 'fr', 'sa')):
+        grid.attach(Gtk.Label(label=day, width_chars=4), col, 0, 1, 1)
+    days = [Gtk.Label() for _ in range(42)]
+    for i, cell in enumerate(days):
+        grid.attach(cell, i % 7, 1 + i // 7, 1, 1)
+    notes = Gtk.Label(xalign=0, wrap=True, max_width_chars=32)
+    box.add(notes)
+
+    def change(offset):
+        nonlocal month
+        today = date.today()
+        if offset < 0:
+            month = (month - timedelta(days=1)).replace(day=1)
+        elif offset > 0:
+            month = (month + timedelta(days=31)).replace(day=1)
+        else:
+            month = today.replace(day=1)
+        heading.set_label(month.strftime('%B %Y').lower())
+        holidays = month_holidays(month.year, month.month)
+        marked = {day.day for day, _, _ in holidays}
+        start = (month.weekday() + 1) % 7
+        length = calendar.monthrange(month.year, month.month)[1]
+        for i, cell in enumerate(days):
+            day = i - start + 1
+            cell.get_style_context().remove_class('today')
+            cell.set_visible(i // 7 <= (start + length - 1) // 7)
+            if 1 <= day <= length:
+                cell.set_text(str(day) + ('*' if day in marked else ''))
+                if month.replace(day=day) == today:
+                    cell.get_style_context().add_class('today')
+            else:
+                cell.set_text('')
+        notes.set_text('\n'.join(f"{day.day:2}  {name}" + (' (observed)' if observed else '')
+                                  for day, name, observed in holidays))
+        notes.set_visible(bool(holidays))
+
+    def keypress(widget, event):
+        key = Gdk.keyval_to_lower(event.keyval)
+        if key in (Gdk.KEY_Left, Gdk.KEY_h):
+            change(-1)
+        elif key in (Gdk.KEY_Right, Gdk.KEY_l):
+            change(1)
+        elif key == Gdk.KEY_t:
+            change(0)
+        else:
+            return False
+        return True
+
+    previous.connect('clicked', lambda button: change(-1))
+    following.connect('clicked', lambda button: change(1))
+    heading.connect('clicked', lambda button: change(0))
+    window.connect('key-press-event', keypress)
+    window.show_all()
+    change(0)
+    Gtk.main()
 
 
-month = date.today().replace(day=1)
-fd = sys.stdin.fileno()
-if not sys.stdin.isatty():
+if '--show' in sys.argv:
+    month = date.today().replace(day=1)
     render_month(month.year, month.month)
-    print()
 else:
-    original = termios.tcgetattr(fd)
-    try:
-        tty.setcbreak(fd)
-        while True:
-            print('\033[2J\033[H', end='')
-            render_month(month.year, month.month)
-            key = read_key(fd)
-            if key == 'quit':
-                break
-            if key == 'today':
-                month = date.today().replace(day=1)
-            elif key == 'previous':
-                month = (month - timedelta(days=1)).replace(day=1)
-            elif key == 'next':
-                month = (month.replace(day=28) + timedelta(days=4)).replace(day=1)
-    finally:
-        termios.tcsetattr(fd, termios.TCSADRAIN, original)
-        print('\033[0m\033[2J\033[H', end='', flush=True)
+    show_calendar()

@@ -56,8 +56,6 @@ static const Rule rules[] = {
 	{ "localsend", NULL,      NULL,       0,            1,           -1 },
 	{ "LocalSend", NULL,      NULL,       0,            1,           -1 },
 	{ "dwm-battery",  NULL,   NULL,       0,            1,           -1 },
-	{ "dwm-calendar", NULL,   NULL,       0,            1,           -1 },
-	{ "dwm-weather",  NULL,   NULL,       0,            1,           -1 },
 	{ NULL,       "dwm-terminal", NULL,   0,            1,           -1 },
 	{ NULL,       "dwm-updates", NULL,    0,            1,           -1 },
 	{ "pinentry", NULL,       NULL,       0,            1,           -1 },

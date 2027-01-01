@@ -263,6 +263,22 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 x.XFlush(display)
                 wait_for(lambda: not prop(root, '_NET_CLIENT_LIST'), 'panel cleanup failed')
 
+            curl = binpath / 'curl'
+            curl.write_text('#!/bin/sh\nexit 28\n')
+            curl.chmod(0o755)
+            for name, args in [('dwm-calendar', []), ('dwm-weather', ['--forecast'])]:
+                with subprocess.Popen([project / 'scripts' / name, *args], env=env) as popup:
+                    wait_for(lambda: prop(root, '_NET_ACTIVE_WINDOW') and
+                             name.encode() in prop(prop(root, '_NET_ACTIVE_WINDOW')[0], 'WM_CLASS'),
+                             f'{name} panel did not open')
+                    assert not prop(root, '_DWM_OVERVIEW_LIST')
+                    if name == 'dwm-calendar':
+                        for symbol in (0xff51, 0xff53, ord('t')):
+                            chord(symbol)
+                    chord(0xff1b)
+                    assert popup.wait(timeout=4) == 0
+            curl.unlink()
+
             overview = project / 'dwm-overview'
             assert subprocess.run([overview], env=env).returncode == 1, 'missing list fallback'
             if shutil.which('picom'):

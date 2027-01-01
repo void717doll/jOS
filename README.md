@@ -25,6 +25,8 @@ jOS calls its dwm fork **dusk**. the executable and config paths still use `dwm`
 - **status bar** — wi-fi, bluetooth, weather, updates, battery history and power
   profiles. click the bell for grouped history. expand a message to copy, replay or dismiss it.
   middle-click for do not disturb.
+  click the weather for a seven-day forecast or the clock for the calendar.
+  use left/right to change months and `t` for today.
 - **night light** — warms at sunset and clears at sunrise. defaults to oceanside, california.
   set `DWM_LOCATION=latitude:longitude` before starting the session to change it.
 - **power saver** — kicks in at 20% on battery. plug in to restore the previous profile.
