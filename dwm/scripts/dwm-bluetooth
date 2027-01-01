@@ -42,6 +42,33 @@ battery_level() {
 	done <<< "$1"
 }
 
+battery_alert() {
+	local dir=${XDG_RUNTIME_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}}/dwm/bluetooth
+	local file=$dir/$1 percent=$((10#$3)) previous= urgency=normal threshold=20
+	if [[ -r $file ]]; then
+		read -r previous < "$file" || previous=
+	fi
+	# leave room for readings to fluctuate before rearming each warning.
+	if (( percent >= 25 )); then
+		[[ ! -e $file ]] || rm -f "$file"
+		return
+	fi
+	if [[ $previous = 10 ]]; then
+		(( percent < 15 )) || echo 20 > "$file"
+		return
+	fi
+	if (( percent <= 10 )); then
+		urgency=critical
+		threshold=10
+	elif (( percent > 20 )) || [[ $previous = 20 ]]; then
+		return
+	fi
+	mkdir -p "$dir" || return 1
+	timeout 2 dunstify -a dwm-audio -u "$urgency" -t 6000 \
+		-h "string:x-dunst-stack-tag:bluetooth-battery-$1" \
+		-- "bluetooth battery low" "$2 · $percent%" && echo "$threshold" > "$file"
+}
+
 if [ "${1:-}" = --status ] || [ "${1:-}" = --color ]; then
 	state=n/a
 	color=5
@@ -52,13 +79,15 @@ if [ "${1:-}" = --status ] || [ "${1:-}" = --color ]; then
 			state=on
 			color=4
 			while read -r kind address name; do
-				[[ $kind = Device ]] || continue
+				[[ $kind = Device && $address =~ ^([[:xdigit:]]{2}:){5}[[:xdigit:]]{2}$ ]] || continue
 				info=$(timeout 2 bluetoothctl info "$address" 2>/dev/null) || continue
 				is_audio "$info" || continue
 				level=$(battery_level "$info")
 				[[ -n $level ]] || continue
-				state=$level
-				break
+				[[ $state != on ]] || state=$level
+				if [[ $1 = --color ]]; then
+					battery_alert "$address" "$name" "${level%\%}" || :
+				fi
 			done < <(timeout 2 bluetoothctl devices Connected 2>/dev/null)
 		fi
 	elif blocked; then

@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory(prefix='dwm-bluetooth-') as directory:
     name = 'headphones $(touch should-not-exist)'
     label = f'pair  {name} [{address}]'
     env = dict(os.environ, PATH=f'{bindir}:/usr/bin:/bin', TRACE=str(trace), MENUS=str(menus),
-               CHOICES=str(choices), STATE=str(state), DEVICE_NAME=name, ADDRESS=address)
+               XDG_RUNTIME_DIR=str(root), CHOICES=str(choices), STATE=str(state), DEVICE_NAME=name, ADDRESS=address)
     script(bindir / 'bluetoothctl', '''#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
@@ -95,7 +95,8 @@ if not choices or choices[0] is None:
 print(choices.pop(0))
 path.write_text(json.dumps(choices))
 ''')
-    script(bindir / 'dunstify', '#!/bin/sh\nexit 0\n')
+    notices = root / 'notices'
+    script(bindir / 'dunstify', '#!/bin/sh\necho "$@" >> notices\n')
 
     def run(selections=(), args=(), **values):
         trace.write_text('')
@@ -128,6 +129,15 @@ path.write_text(json.dumps(choices))
     assert result.stdout == ' on\n'
     result, calls = run([f'disconnect  {name}  60%'], connected='yes', paired='yes', LEVEL='60')
     assert result.returncode == 0 and calls[-1] == ['disconnect', address]
+
+    for level in (21, 20, 19, 20, 10, 9, 12, 16, 10, 25, 8):
+        result, _ = run(args=['--color'], connected='yes', LEVEL=str(level))
+        assert result.returncode == 0, result.stderr
+    alerts = notices.read_text().splitlines()
+    assert len(alerts) == 4
+    assert '-u normal' in alerts[0] and alerts[0].endswith(f'{name} · 20%')
+    for alert, level in zip(alerts[1:], (10, 10, 8)):
+        assert '-u critical' in alert and alert.endswith(f'{name} · {level}%')
 
     scan = 'scan for audio devices'
     pair = ['--agent', 'NoInputNoOutput', 'pair', address]
