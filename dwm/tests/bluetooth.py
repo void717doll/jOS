@@ -47,6 +47,9 @@ if a == ['show']:
         print('Controller 00:11:22:33:44:55')
         print('Alias: Powered: yes')
         print('Powered: ' + s['powered'])
+elif a == ['devices', 'Connected']:
+    if s['connected'] == 'yes':
+        print('Device ' + os.environ['ADDRESS'] + ' ' + os.environ['DEVICE_NAME'])
 elif a in (['devices'], ['devices', 'Paired']):
     if len(a) == 1 or s['paired'] == 'yes':
         print('Device ' + os.environ['ADDRESS'] + ' ' + os.environ['DEVICE_NAME'])
@@ -56,6 +59,9 @@ elif a == ['info', '11:22:33:44:55:66']:
     print('Icon: input-keyboard')
 elif a == ['info', os.environ['ADDRESS']]:
     print(os.environ.get('AUDIO', 'Icon: audio-headphones'))
+    if 'LEVEL' in os.environ:
+        level = int(os.environ['LEVEL'])
+        print(f'Battery Percentage: {level:#04x} ({level})')
     print('Name: ' + os.environ['DEVICE_NAME'])
     for prop in ('paired', 'connected', 'trusted'):
         print(prop.capitalize() + ': ' + s[prop])
@@ -106,13 +112,22 @@ path.write_text(json.dumps(choices))
     for powered, text, color in (('yes', 'on', 4), ('no', 'off', 5)):
         result, calls = run(args=['--status'], powered=powered)
         assert result.returncode == 0 and result.stdout == f' {text}\n'
-        assert calls == [['show']] and not menus.read_text()
+        assert calls == ([['show'], ['devices', 'Connected']] if powered == 'yes' else [['show']])
+        assert not menus.read_text()
         result, calls = run(args=['--color'], powered=powered)
         assert result.returncode == 0 and result.stdout == f'\x18{chr(color)} {text}\x19\x01\n'
     for values in ({'FAIL': 'show'}, {'NO_CONTROLLER': 'yes'}):
         result, calls = run(args=['--color'], **values)
         assert result.returncode == 0 and result.stdout == '\x18\x05 n/a\x19\x01\n'
         assert not result.stderr and not menus.read_text()
+
+    for level, expected in [('0', '0%'), ('60', '60%'), ('100', '100%'), ('255', 'on')]:
+        result, _ = run(args=['--status'], connected='yes', LEVEL=level)
+        assert result.stdout == f' {expected}\n', result.stderr
+    result, _ = run(args=['--status'], connected='yes', LEVEL='80', AUDIO='Icon: input-mouse')
+    assert result.stdout == ' on\n'
+    result, calls = run([f'disconnect  {name}  60%'], connected='yes', paired='yes', LEVEL='60')
+    assert result.returncode == 0 and calls[-1] == ['disconnect', address]
 
     scan = 'scan for audio devices'
     pair = ['--agent', 'NoInputNoOutput', 'pair', address]

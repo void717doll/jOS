@@ -27,6 +27,21 @@ is_yes() {
 	printf '%s\n' "$1" | grep -Eq "^[[:blank:]]*$2:[[:blank:]]+yes[[:blank:]]*$"
 }
 
+is_audio() {
+	grep -Eq '^[[:blank:]]*(Icon: audio-(headphones|headset|speakers?)$|UUID: .*\(0000110b-)' <<< "$1"
+}
+
+battery_level() {
+	local pattern='^[[:blank:]]*Battery Percentage: 0x[[:xdigit:]]+ \(([0-9]{1,3})\)'
+	local line
+	while IFS= read -r line; do
+		[[ $line =~ $pattern ]] || continue
+		(( 10#${BASH_REMATCH[1]} <= 100 )) || continue
+		printf '%s%%' "${BASH_REMATCH[1]}"
+		break
+	done <<< "$1"
+}
+
 if [ "${1:-}" = --status ] || [ "${1:-}" = --color ]; then
 	state=n/a
 	color=5
@@ -36,6 +51,15 @@ if [ "${1:-}" = --status ] || [ "${1:-}" = --color ]; then
 		if is_yes "$controller" Powered; then
 			state=on
 			color=4
+			while read -r kind address name; do
+				[[ $kind = Device ]] || continue
+				info=$(timeout 2 bluetoothctl info "$address" 2>/dev/null) || continue
+				is_audio "$info" || continue
+				level=$(battery_level "$info")
+				[[ -n $level ]] || continue
+				state=$level
+				break
+			done < <(timeout 2 bluetoothctl devices Connected 2>/dev/null)
 		fi
 	elif blocked; then
 		state=off
@@ -76,7 +100,7 @@ if is_yes "$controller" Powered; then
 		name=${BASH_REMATCH[3]//[[:cntrl:]]/}
 		info=$(timeout 3 bluetoothctl info "$address") || continue
 		# new devices may only advertise their icon until pairing completes.
-		grep -Eq '^[[:blank:]]*(Icon: audio-(headphones|headset|speakers?)$|UUID: .*\(0000110b-)' <<< "$info" || continue
+		is_audio "$info" || continue
 		if [ "${1:-}" = --scan ]; then
 			is_yes "$info" Paired && continue
 			action=pair
@@ -84,6 +108,8 @@ if is_yes "$controller" Powered; then
 			action=forget
 		elif is_yes "$info" Connected; then
 			action=disconnect
+			level=$(battery_level "$info")
+			[[ -z $level ]] || name+="  $level"
 		else
 			action=connect
 		fi
