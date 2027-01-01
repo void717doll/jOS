@@ -16,18 +16,16 @@ class Menu:
         self.favorite_bg = dwm_theme.apply()
         self.window = Gtk.Window(title=title)
         self.window.set_skip_taskbar_hint(True)
-        width, height = 600, 30 + lines * 24
-        display = self.window.get_display()
-        if monitor is not None and 0 <= monitor < display.get_n_monitors():
-            area = display.get_monitor(monitor).get_geometry()
-            self.window.move(area.x + (area.width - width) // 2, area.y + (area.height - height) // 2)
-        else:
-            self.window.set_position(Gtk.WindowPosition.CENTER)
-        self.window.set_default_size(width, height)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.window.add(box)
-        self.search = Gtk.Entry(placeholder_text=title if not icons else '')
-        box.pack_start(self.search, False, False, 0)
+        header = Gtk.Box()
+        box.pack_start(header, False, False, 0)
+        if title and not icons:
+            prompt = Gtk.Label(label=title.rstrip(':'), xpad=9, ellipsize=3, max_width_chars=28)
+            prompt.get_style_context().add_class('heading')
+            header.add(prompt)
+        self.search = Gtk.Entry(hexpand=True)
+        header.add(self.search)
         scroll = Gtk.ScrolledWindow(vexpand=True)
         # the built-in scrollbar forces a three-row minimum.
         policy = Gtk.PolicyType.EXTERNAL if lines < 4 else Gtk.PolicyType.AUTOMATIC
@@ -39,11 +37,11 @@ class Menu:
         column = Gtk.TreeViewColumn()
         column.set_sizing(Gtk.TreeViewColumnSizing.FIXED)
         if icons:
-            icon = Gtk.CellRendererPixbuf(stock_size=Gtk.IconSize.MENU, width=30, height=22)
+            icon = Gtk.CellRendererPixbuf(stock_size=Gtk.IconSize.MENU, width=30, ypad=0)
             column.pack_start(icon, False)
             column.add_attribute(icon, 'gicon', 3)
             column.add_attribute(icon, 'cell-background', 1)
-        label = Gtk.CellRendererText(ellipsize=3, height=22, xpad=2 if icons else 9)
+        label = Gtk.CellRendererText(ellipsize=3, ypad=1, xpad=2 if icons else 9)
         column.pack_start(label, True)
         column.add_attribute(label, 'text', 0)
         column.add_attribute(label, 'cell-background', 1)
@@ -51,6 +49,17 @@ class Menu:
             column.pack_end(Gtk.CellRendererText(text='×', width=24, xalign=0.5), False)
         self.results.append_column(column)
         scroll.add(self.results)
+        box.show_all()
+        row_height = label.get_preferred_height(self.results)[1] + self.results.style_get_property('vertical-separator')
+        width = 600
+        height = header.get_preferred_height()[1] + lines * row_height
+        display = self.window.get_display()
+        if monitor is not None and 0 <= monitor < display.get_n_monitors():
+            area = display.get_monitor(monitor).get_geometry()
+            self.window.move(area.x + (area.width - width) // 2, area.y + (area.height - height) // 2)
+        else:
+            self.window.set_position(Gtk.WindowPosition.CENTER)
+        self.window.set_default_size(width, height)
         self.message = Gtk.Label(no_show_all=True, ellipsize=3)
         box.pack_end(self.message, False, False, 0)
         self.results.connect('motion-notify-event', self.hover)
