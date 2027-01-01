@@ -87,26 +87,16 @@ def clean(value):
     return ''.join(char for char in value if char in '\n\t' or ord(char) >= 32)
 
 
-def show_history():
-    try:
-        notifications = read_history()
-    except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
-        print('could not load notification history')
-        return
-
-    unread = unread_count(notifications, mark_read=True)
+def refresh_status():
     try:
         subprocess.Popen([str(Path(__file__).with_name('dwm-status')), '--refresh'],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          start_new_session=True)
     except OSError:
         pass
-    print('notification history')
-    print('=' * 72)
-    print(f'{len(notifications)} saved  |  {unread} unread')
-    if not notifications:
-        print('\nno notifications')
 
+
+def grouped(notifications):
     def newest_first(notification):
         try:
             return float(notification['timestamp'])
@@ -117,6 +107,17 @@ def show_history():
     for notification in sorted(notifications, key=newest_first, reverse=True):
         app = clean(notification['app'])
         groups.setdefault(app, []).append(notification)
+
+    return groups
+
+
+def show_history(groups, unread):
+    total = sum(map(len, groups.values()))
+    print('notification history')
+    print('=' * 72)
+    print(f'{total} saved  |  {unread} unread')
+    if not total:
+        print('\nno notifications')
 
     for app, items in groups.items():
         print('\n' + '-' * 72)
@@ -129,21 +130,98 @@ def show_history():
                 print(textwrap.fill(summary, width=72))
             if body:
                 print(textwrap.fill(body, width=72, initial_indent='  ', subsequent_indent='  '))
-    print('\npress enter to close', flush=True)
-    try:
-        input()
-    except EOFError:
-        pass
 
 
-if '--count' in sys.argv[1:]:
-    try:
-        notifications = read_history()
-        print(unread_count(notifications))
-    except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
+def center(groups):
+    import gi
+    gi.require_version('Gtk', '3.0')
+    gi.require_version('Gdk', '3.0')
+    from gi.repository import Gdk, GLib, Gtk
+
+    GLib.set_prgname('dwm-notifications')
+    window = Gtk.Window(title='notifications')
+    window.set_default_size(480, 520)
+    window.set_position(Gtk.WindowPosition.CENTER)
+    panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=12)
+    window.add(panel)
+    status = Gtk.Label(xalign=0, wrap=True)
+    panel.pack_start(status, False, False, 0)
+    scroll = Gtk.ScrolledWindow()
+    scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+    panel.add(scroll)
+    history = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    scroll.add(history)
+    total = sum(map(len, groups.values()))
+
+    def update_count():
+        status.set_text(f'{total} saved' if total else 'no notifications')
+
+    def action(button, command, item, row):
+        nonlocal total
+        if command == 'copy':
+            clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+            clipboard.set_text(clean(item['summary'] + '\n' + item['body']).strip(), -1)
+            clipboard.store()
+            return
+        try:
+            subprocess.run(['dunstctl', command, str(item['id'])], check=True, timeout=2)
+        except (OSError, subprocess.SubprocessError):
+            status.set_text('could not update notification history')
+            return
+        group = row.get_parent()
+        group.remove(row)
+        heading = group.get_parent()
+        count = len(group.get_children())
+        if count:
+            heading.set_label(f"{clean(item['app'])} ({count})")
+        else:
+            history.remove(heading)
+        total -= 1
+        update_count()
+        refresh_status()
+
+    for app, items in groups.items():
+        heading = Gtk.Expander(label=f'{app} ({len(items)})', expanded=True)
+        history.pack_start(heading, False, False, 0)
+        group = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        heading.add(group)
+        for item in items:
+            row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5, margin=8)
+            group.add(row)
+            for text in (item['summary'], item['body']):
+                if text:
+                    row.add(Gtk.Label(label=clean(text), xalign=0, wrap=True, wrap_mode=2,
+                                      max_width_chars=46, selectable=True))
+            buttons = Gtk.Box(spacing=6)
+            row.add(buttons)
+            for label, command in [('copy', 'copy'), ('show again', 'history-pop'), ('dismiss', 'history-rm')]:
+                if command != 'copy' and not str(item['id']).isdigit():
+                    continue
+                button = Gtk.Button(label=label)
+                button.connect('clicked', action, command, item, row)
+                buttons.add(button)
+
+    update_count()
+    window.connect('key-press-event', lambda widget, event: widget.destroy() if event.keyval == Gdk.KEY_Escape else False)
+    window.connect('destroy', lambda widget: Gtk.main_quit())
+    window.show_all()
+    save_read({key(item) for items in groups.values() for item in items})
+    refresh_status()
+    Gtk.main()
+
+
+try:
+    notifications = read_history()
+except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
+    if '--count' in sys.argv:
         print(0)
-elif '--show' in sys.argv[1:]:
-    show_history()
+        sys.exit()
+    sys.exit('could not load notification history')
+
+if '--count' in sys.argv:
+    print(unread_count(notifications))
+elif '--show' in sys.argv:
+    show_history(grouped(notifications), unread_count(notifications, mark_read=True))
+    refresh_status()
 else:
-    os.execlp('st', 'st', '-c', 'dwm-notifications', '-t', 'notifications', '-g', '76x24',
-              '-e', str(Path(__file__).resolve()), '--show')
+    center(grouped(notifications))

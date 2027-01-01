@@ -29,7 +29,11 @@ check powerprofilesctl 'battery power profiles'
 check dbus-send 'media keys'
 check dmenu 'screenshot chooser'
 check wmctrl 'clickable window list across workspaces'
-check gio 'appimagelauncher entries in dmenu'
+check gio 'desktop applications'
+if ! python3 -c 'import gi; gi.require_version("Gtk", "3.0")' 2>/dev/null; then
+	printf 'missing: python gtk 3 bindings (launcher and notifications)\n'
+	missing=1
+fi
 check st-autocomplete 'terminal screen completion'
 check perl 'terminal screen completion helper'
 check xdg-open 'terminal url clicks'

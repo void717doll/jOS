@@ -58,7 +58,8 @@ static const Rule rules[] = {
 	{ "dwm-battery",  NULL,   NULL,       0,            1,           -1 },
 	{ "dwm-calendar", NULL,   NULL,       0,            1,           -1 },
 	{ "dwm-weather",  NULL,   NULL,       0,            1,           -1 },
-	{ "dwm-notifications", NULL, NULL,    0,            1,           -1 },
+	{ NULL,       "dwm-launcher", NULL,   0,            1,           -1 },
+	{ NULL, "dwm-notifications", NULL,    0,            1,           -1 },
 	{ NULL,       "dwm-terminal", NULL,   0,            1,           -1 },
 	{ NULL,       "dwm-updates", NULL,    0,            1,           -1 },
 	{ "pinentry", NULL,       NULL,       0,            1,           -1 },
@@ -92,6 +93,7 @@ static const Layout layouts[] = {
 
 /* commands */
 static char dmenumon[16] = "0"; /* component of dmenucmd, manipulated in spawn() */
+#ifdef __OpenBSD__
 static const char *dmenucmd[] = {
 	"dmenu_run",
 	"-m", dmenumon,
@@ -99,6 +101,9 @@ static const char *dmenucmd[] = {
 	"-hp", "st,firefox,code,dolphin,keepassxc,discord,spotify",
 	NULL
 };
+#else
+static const char *dmenucmd[] = { "dwm-launcher", NULL };
+#endif
 static const char *windowmenucmd[] = { "dwm-window-menu", dmenumon, NULL };
 static const char *scratchcmd[] = { "st", "-c", "dwm-scratchpad", NULL };
 static const char *termcmd[]  = { "st", NULL };

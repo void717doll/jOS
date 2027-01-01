@@ -85,12 +85,18 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
     (binpath / 'dwm-action').symlink_to(project / 'scripts/dwm-action')
     (binpath / 'dwm-window-menu').symlink_to(project / 'scripts/dwm-window-menu')
     launches = temporary / 'launches'
-    launcher = binpath / 'dmenu_run'
-    launcher.write_text('#!/bin/sh\nprintf "launch\\n" >> "$LAUNCH_LOG"\nchoice=$(printf "st\\nfirefox\\n" | dmenu "$@")\n[ -z "$choice" ] || printf "%s\\n" "$choice" >> "$CHOICE_LOG"\n')
-    launcher.chmod(0o755)
+    applications = temporary / 'data/applications'
+    applications.mkdir(parents=True)
+    for app in ('josalpha', 'josbeta'):
+        (applications / f'{app}.desktop').write_text(
+            f'[Desktop Entry]\nType=Application\nName={app}\nExec={binpath}/test-launch {app}\n')
+    target = binpath / 'test-launch'
+    target.write_text('#!/bin/sh\necho "$1" >> "$LAUNCH_LOG"\n')
+    target.chmod(0o755)
     env = dict(os.environ, PATH=f'{binpath}:{project}:{project.parent / "dmenu"}:/usr/bin:/bin',
-               LAUNCH_LOG=str(launches), CHOICE_LOG=str(temporary / 'choices'),
+               LAUNCH_LOG=str(launches), XDG_DATA_HOME=str(temporary / 'data'),
                XDG_STATE_HOME=str(temporary / 'state'))
+    (binpath / 'dwm-launcher').symlink_to(project / 'scripts/dwm-launcher')
     wm = server = compositor = None
     display = None
     readfd, writefd = os.pipe()
@@ -775,43 +781,36 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
             x.XFlush(display)
             wait_for(lambda: focused_window() == second, 'focus did not return')
             chord(0xffeb, ord('a'))
-            assert not launches.exists(), 'a meta chord opened the launcher'
+            subprocess.run([project / "tests/notifications.py"], env=env, check=True, timeout=10)
+
+            def launcher_visible():
+                active = prop(root, '_NET_ACTIVE_WINDOW')
+                return bool(active and b'dwm-launcher' in prop(active[0], 'WM_CLASS'))
+
+            assert not launcher_visible(), 'a meta chord opened the launcher'
+            for cancel in (0xffeb, 0xff1b):
+                chord(0xffeb, ord(' '))
+                wait_for(launcher_visible, 'super+space did not open the launcher')
+                chord(cancel)
+                wait_for(lambda: not launcher_visible(), 'launcher did not close')
+            assert not launches.exists()
             chord(0xffeb, ord(' '))
-            wait_for(menu_visible, 'super+space did not open dmenu')
-            chord(0xffeb)
-            wait_for(lambda: not menu_visible(), 'meta tap did not close dmenu')
-            time.sleep(0.2)
-            assert launches.read_text().splitlines() == ['launch'], 'closing dmenu launched another copy'
-            chord(0xffeb, ord(' '))
-            wait_for(menu_visible, 'super+space did not reopen dmenu')
-            chord(0xff1b)
-            wait_for(lambda: not menu_visible(), 'escape did not close dmenu')
-            chord(0xffeb, ord(' '))
-            wait_for(menu_visible, 'super+space did not reopen dmenu for mouse input')
-            menu = menu_window()
-            left, top, width, height, _ = geometry(menu)
-            assert height >= 50, 'dmenu did not show its vertical results'
-            test.XTestFakeMotionEvent(display, 0, left + width // 2, top + 2 * (height // 3) + 2, 0)
-            x.XFlush(display)
-            time.sleep(0.05)
+            wait_for(launcher_visible, 'launcher did not reopen')
+            for letter in 'jos':
+                chord(ord(letter))
+            chord(0xff54)
             chord(0xff0d)
-            wait_for(lambda: not menu_visible(), 'pressing enter after hovering did not choose a dmenu result')
-            wait_for(lambda: Path(env['CHOICE_LOG']).exists(), 'hover selection did not return a dmenu item')
-            assert Path(env['CHOICE_LOG']).read_text().splitlines() == ['firefox'], 'hover selected the wrong dmenu item'
+            wait_for(launches.exists, 'launcher did not run the desktop entry')
+            assert launches.read_text().splitlines() == ['josbeta']
             chord(0xffeb, ord(' '))
-            wait_for(menu_visible, 'super+space did not reopen dmenu for click input')
-            menu = menu_window()
-            left, top, width, height, _ = geometry(menu)
-            test.XTestFakeMotionEvent(display, 0, left + width // 2, top + height // 3 + 2, 0)
-            x.XFlush(display)
-            time.sleep(0.05)
-            test.XTestFakeButtonEvent(display, 1, True, 0)
-            test.XTestFakeButtonEvent(display, 1, False, 0)
-            x.XFlush(display)
-            wait_for(lambda: not menu_visible(), 'clicking a dmenu result did not close the menu')
-            wait_for(lambda: len(Path(env['CHOICE_LOG']).read_text().splitlines()) == 2,
-                     'mouse selection did not return a dmenu item')
-            assert Path(env['CHOICE_LOG']).read_text().splitlines() == ['firefox', 'st'], 'mouse click selected the wrong dmenu item'
+            wait_for(launcher_visible, 'launcher did not reopen for mouse input')
+            for letter in 'josalpha':
+                chord(ord(letter))
+            time.sleep(0.15)
+            left, top, width, height, _ = geometry(prop(root, '_NET_ACTIVE_WINDOW')[0])
+            drag(left + width // 2, top + 76, 0, 0)
+            wait_for(lambda: launches.read_text().splitlines() == ['josbeta', 'josalpha'],
+                     'click did not launch the selected app')
             for _ in range(3):
                 chord(0xffe9, 0xff09)
                 assert x.XGrabKeyboard(display, root, 0, 1, 1, 0) == 0, 'alt-tab left the keyboard grabbed'

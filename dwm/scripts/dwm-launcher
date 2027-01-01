@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+import os
+import subprocess
+
+import gi
+gi.require_version('Gtk', '3.0')
+gi.require_version('Gdk', '3.0')
+from gi.repository import Gdk, Gio, GLib, Gtk
+
+GLib.set_prgname('dwm-launcher')
+window = Gtk.Window(title='applications')
+window.set_position(Gtk.WindowPosition.CENTER)
+window.set_default_size(510, 440)
+window.set_skip_taskbar_hint(True)
+box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=12)
+window.add(box)
+search = Gtk.SearchEntry(placeholder_text='search apps or > command')
+box.pack_start(search, False, False, 0)
+scroll = Gtk.ScrolledWindow()
+scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+box.add(scroll)
+results = Gtk.TreeView(headers_visible=False, enable_search=False, activate_on_single_click=True,
+                       can_focus=False, fixed_height_mode=True)
+column = Gtk.TreeViewColumn()
+column.set_sizing(Gtk.TreeViewColumnSizing.FIXED)
+icon = Gtk.CellRendererPixbuf(xpad=10, ypad=7, stock_size=Gtk.IconSize.LARGE_TOOLBAR)
+column.pack_start(icon, False)
+column.add_attribute(icon, 'gicon', 0)
+label = Gtk.CellRendererText(ellipsize=3, height=40)
+column.pack_start(label, True)
+column.add_attribute(label, 'text', 1)
+results.append_column(column)
+scroll.add(results)
+message = Gtk.Label()
+box.pack_end(message, False, False, 0)
+apps = []
+for app in Gio.AppInfo.get_all():
+    if not app.should_show():
+        continue
+    name = app.get_display_name()
+    terms = [name, os.path.basename(app.get_executable() or ''), *(app.get_keywords() or [])]
+    apps.append((name.casefold(), ' '.join(terms).casefold(), app))
+apps.sort(key=lambda item: item[0])
+
+
+def update(entry):
+    query = entry.get_text().strip().casefold()
+    model = Gtk.ListStore(Gio.Icon, str, object)
+    if query.startswith('>'):
+        results.set_model(model)
+        message.set_text('run command with enter')
+        message.show()
+        return
+    words = query.split()
+    matches = [item for item in apps if all(word in item[1] for word in words)]
+    matches.sort(key=lambda item: (item[0] != query, not item[0].startswith(query)))
+    for _, _, app in matches:
+        model.append([app.get_icon(), app.get_display_name(), app])
+    results.set_model(model)
+    if matches:
+        results.set_cursor(0)
+    message.set_text('no matching apps')
+    message.set_visible(not matches)
+
+
+def launch(*args):
+    model, row = results.get_selection().get_selected()
+    command = search.get_text().strip()
+    try:
+        if command.startswith('>') and command[1:].strip():
+            subprocess.Popen([os.environ.get('SHELL') or '/bin/sh', '-c', command[1:].strip()])
+        elif row:
+            model[row][2].launch([], window.get_display().get_app_launch_context())
+        else:
+            return
+    except (GLib.Error, OSError) as error:
+        message.set_text(str(error))
+        message.show()
+        return
+    window.destroy()
+
+
+def keypress(widget, event):
+    if event.keyval in (Gdk.KEY_Escape, Gdk.KEY_Super_L, Gdk.KEY_Super_R):
+        window.destroy()
+        return True
+    if event.keyval not in (Gdk.KEY_Up, Gdk.KEY_Down):
+        return False
+    path, _ = results.get_cursor()
+    if path is not None:
+        step = 1 if event.keyval == Gdk.KEY_Down else -1
+        index = path.get_indices()[0] + step
+        if 0 <= index < len(results.get_model()):
+            results.set_cursor(index)
+    return True
+
+
+search.connect('changed', update)
+search.connect('activate', launch)
+results.connect('row-activated', launch)
+window.connect('key-press-event', keypress)
+window.connect('focus-out-event', lambda widget, event: widget.destroy())
+window.connect('destroy', lambda widget: Gtk.main_quit())
+window.show_all()
+update(search)
+search.grab_focus()
+Gtk.main()
