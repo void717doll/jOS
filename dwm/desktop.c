@@ -46,9 +46,17 @@ drawtitlebar(Client *c)
 	Pixmap border;
 	GC gc;
 
+	selected = c->mon == selmon && c == selmon->sel;
+	if (c->tabgroup) {
+		if (c->paintedselected != selected) {
+			sendevent(c->win, xatom[TabGroup], NoEventMask, 2,
+				titlescheme[selected][ColBg].pixel, titlescheme[0][ColBg].pixel, 0, 0);
+			c->paintedselected = selected;
+		}
+		return;
+	}
 	if (!titles || !c->titlebar || !c->titlemapped || c->isfullscreen)
 		return;
-	selected = c->mon == selmon && c == selmon->sel;
 	/* x keeps the installed border pixmap across moves and width changes. */
 	height = MAX(1, c->h - titleheight(c)) + 2 * c->bw;
 	if (c->paintedheight == height && c->paintedselected == selected)
@@ -152,20 +160,6 @@ groupmenu(Client *c)
 	free(args);
 }
 
-static void
-tabmessage(Window container, int detach, Window client)
-{
-	XEvent event = {0};
-
-	event.xclient.type = ClientMessage;
-	event.xclient.window = container;
-	event.xclient.message_type = XInternAtom(dpy, "_TABBED_GROUP", False);
-	event.xclient.format = 32;
-	event.xclient.data.l[0] = detach;
-	event.xclient.data.l[1] = client;
-	XSendEvent(dpy, container, False, NoEventMask, &event);
-}
-
 void
 grouptabs(const Arg *arg)
 {
@@ -190,9 +184,9 @@ grouptabs(const Arg *arg)
 	if (!next || next == selected)
 		return;
 	if (grouped)
-		tabmessage(selected->win, 0, next->win);
+		sendevent(selected->win, xatom[TabGroup], NoEventMask, 0, next->win, 0, 0, 0);
 	else if (next->tabgroup)
-		tabmessage(next->win, 0, selected->win);
+		sendevent(next->win, xatom[TabGroup], NoEventMask, 0, selected->win, 0, 0, 0);
 	else {
 		snprintf(first, sizeof first, "0x%lx", selected->win);
 		snprintf(second, sizeof second, "0x%lx", next->win);
@@ -204,7 +198,7 @@ void
 ungrouptab(const Arg *arg)
 {
 	if (selmon->sel && selmon->sel->tabgroup)
-		tabmessage(selmon->sel->win, 1, None);
+		sendevent(selmon->sel->win, xatom[TabGroup], NoEventMask, 1, None, 0, 0, 0);
 	else
 		resizefloating(&(Arg){.i = -50});
 }

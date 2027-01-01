@@ -284,6 +284,12 @@ clientmessage(const XEvent *e)
 			attachwindow((Window)ev->data.l[1]);
 		else if (ev->data.l[0] == 1)
 			detachwindow(sel);
+		else if (ev->data.l[0] == 2) {
+			/* dwm owns focus across groups and supplies the current title colors. */
+			dc.sel[ColBG].pixel = ev->data.l[1];
+			dc.norm[ColBG].pixel = ev->data.l[2];
+			drawbar();
+		}
 		return;
 	}
 	if (ev->message_type == wmatom[WMProtocols] &&
@@ -417,7 +423,7 @@ drawbar(void)
 		} else {
 			col = clients[c]->urgent ? dc.urg : dc.norm;
 		}
-		if (groupmode && hovery >= 0 && hovery < bh && hoverx >= dc.x && hoverx < dc.x + dc.w)
+		if (groupmode && nclients > 1 && hovery >= 0 && hovery < bh && hoverx >= dc.x && hoverx < dc.x + dc.w)
 			col = dc.hover;
 		drawtext(groupmode && nclients == 1 ? NULL : clients[c]->name, col);
 		dc.x += dc.w;

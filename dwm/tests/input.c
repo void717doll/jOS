@@ -366,6 +366,7 @@ main(void)
 		client = (Client){.win = 10, .tags = 1, .mon = &monitor, .next = &other};
 		monitor.clients = monitor.sel = &client;
 		monitor.tagset[0] = 1;
+		xatom[TabGroup] = 42;
 		grouptabs(NULL);
 		assert(launches == 4 && tab_messages == 0);
 		other.win = 100;

@@ -721,16 +721,32 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
             wait_for(lambda: focused_window() == other_tab, 'super+shift+right did not switch tabs')
             chord(0xffeb, 0xffe1, 0xff51)
             wait_for(lambda: focused_window() == selected_tab, 'super+shift+left did not switch back')
+            def tab_colors():
+                width = geometry(group)[2]
+                colors = []
+                for px in (2, width - 3):
+                    image = x.XGetImage(display, group, px, 2, 1, 1, 0xffffffff, 2)
+                    colors.append(x.XGetPixel(image, 0, 0))
+                    x.XDestroyImage(image)
+                return set(colors)
+
+            test.XTestFakeMotionEvent(display, 0, 100, 140, 0)
+            wait_for(lambda: len(tab_colors()) == 2, 'active tab was not highlighted')
             original_geometry = geometry(group)
             temporary_window = window('temporary window beside tab group')
             wait_for(lambda: temporary_window in prop(root, '_NET_CLIENT_LIST'), 'temporary window was not managed')
             wait_for(lambda: geometry(group) != original_geometry, 'group did not make room for the new window')
             wait_for(lambda: tabs_fit(group, second, third), 'inactive tabs kept the old layout size')
+            tx, ty, tw, th, _ = geometry(temporary_window)
+            drag(tx + tw // 2, ty + th // 2, 0, 0)
+            wait_for(lambda: focused_window() == temporary_window, 'focus did not leave the group')
+            wait_for(lambda: len(tab_colors()) == 1, 'unfocused group kept its active title color')
             x.XDestroyWindow(display, temporary_window)
             x.XFlush(display)
             wait_for(lambda: geometry(group) == original_geometry,
                      'group did not return to its position after closing the temporary window')
             wait_for(lambda: tabs_fit(group, second, third), 'tab sizes were not restored with the group')
+            wait_for(lambda: len(tab_colors()) == 2, 'group did not regain its active title color')
             chord(0xffe3, 0xff09)
             detached_tab = focused_window()
             assert detached_tab in (second, third), 'no selected tab to detach'

@@ -79,7 +79,7 @@ enum { NetSupported, NetWMName, NetWMState, NetWMCheck,
 	NetSystemTray, NetSystemTrayOP, NetSystemTrayOrientation,
 	NetWMFullscreen, NetActiveWindow, NetWMWindowType,
 	NetWMWindowTypeDialog, NetWMWindowTypeUtility, NetWMWindowTypeNotification, NetClientList, NetWMFrameExtents, NetLast }; /* EWMH atoms */
-enum { Manager, Xembed, XembedInfo, XLast };
+enum { Manager, Xembed, XembedInfo, TabGroup, XLast };
 enum { WMProtocols, WMDelete, WMState, WMTakeFocus, WMLast }; /* default atoms */
 enum { ClkTagBar, ClkLtSymbol, ClkStatusText, ClkBattery, ClkAudio, ClkWifi, ClkBluetooth, ClkWeather, ClkClock, ClkNotifications, ClkUpdates, ClkKeepAwake, ClkWinTitle,
 	ClkClientWin, ClkRootWin, ClkLast }; /* clicks */
@@ -435,6 +435,8 @@ cacheclass(Client *c, XClassHint *hint)
 	c->isark = !strcmp(class, "ark") || !strcmp(class, "Ark") || !strcmp(instance, "ark");
 	c->appclass = *class ? XrmStringToQuark(class) : NULLQUARK;
 	c->tabgroup = !strcmp(class, "tabbed") && !strcmp(instance, "dwm-tabs");
+	if (c->tabgroup)
+		c->paintedselected = -1;
 	if (c->dialog || c->tabgroup)
 		c->group = NULLQUARK;
 	else if (c->ismpv)
@@ -2664,6 +2666,7 @@ setup(int restoring)
 	netatom[NetWMWindowTypeNotification] = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_NOTIFICATION", False);
 	netatom[NetClientList] = XInternAtom(dpy, "_NET_CLIENT_LIST", False);
 	netatom[NetWMFrameExtents] = XInternAtom(dpy, "_NET_FRAME_EXTENTS", False);
+	xatom[TabGroup] = XInternAtom(dpy, "_TABBED_GROUP", False);
 	xatom[Manager] = XInternAtom(dpy, "MANAGER", False);
 	xatom[Xembed] = XInternAtom(dpy, "_XEMBED", False);
 	xatom[XembedInfo] = XInternAtom(dpy, "_XEMBED_INFO", False);
@@ -3596,6 +3599,7 @@ update_scheme(void)
 	for (m = mons; m; m = m->next)
 		for (Client *c = m->clients; c; c = c->next) {
 			c->paintedheight = 0;
+			c->paintedselected = -1;
 			if (!c->titlemapped)
 				XSetWindowBorder(dpy, c->win,
 					scheme[m == selmon && c == m->sel ? SchemeSel : SchemeNorm][ColBorder].pixel);
