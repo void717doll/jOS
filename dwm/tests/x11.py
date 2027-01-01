@@ -248,6 +248,17 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                          'dwm did not restart')
                 assert wm.poll() is None, 'restart ended the session'
 
+            for panel in ('dwm-launcher', 'dwm-notifications', 'dusk-menu'):
+                popup = window('panel', app=panel)
+                wait_for(lambda: popup in prop(root, '_NET_CLIENT_LIST'), 'panel missing')
+                assert popup not in prop(root, '_DWM_OVERVIEW_LIST')
+                restart()
+                assert popup in prop(root, '_NET_CLIENT_LIST')
+                assert popup not in prop(root, '_DWM_OVERVIEW_LIST')
+                x.XDestroyWindow(display, popup)
+                x.XFlush(display)
+                wait_for(lambda: not prop(root, '_NET_CLIENT_LIST'), 'panel cleanup failed')
+
             overview = project / 'dwm-overview'
             assert subprocess.run([overview], env=env).returncode == 1, 'missing list fallback'
             if shutil.which('picom'):

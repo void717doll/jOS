@@ -30,8 +30,7 @@ createtitlebar(Client *c)
 		.background_pixel = titlescheme[0][ColBg].pixel
 	};
 
-	if (c->appclass == XrmStringToQuark("Dwm-launcher") ||
-	    c->appclass == XrmStringToQuark("Dwm-notifications"))
+	if (c->panel)
 		return;
 	/* berry keeps a separate decoration window behind the application. */
 	c->titlebar = XCreateWindow(dpy, root, c->x, c->y, MAX(1, c->w), MAX(1, c->h),

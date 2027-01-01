@@ -144,7 +144,7 @@ struct Client {
 	Picture icon;
 	XrmQuark group, appclass;
 	Tabs *tabs;
-	int tabwidth, dialog;
+	int tabwidth, dialog, panel;
 	char grouplabel[128];
 	unsigned int tags;
 	int isfixed, isfloating, isurgent, neverfocus, oldstate, isfullscreen;
@@ -449,6 +449,8 @@ cacheclass(Client *c, XClassHint *hint)
 	const char *class = hint->res_class ? hint->res_class : "";
 	const char *instance = hint->res_name ? hint->res_name : "";
 
+	c->panel = !strcmp(instance, "dwm-launcher") || !strcmp(instance, "dwm-notifications")
+	        || !strcmp(instance, "dusk-menu");
 	c->ismpv = !strcmp(class, "mpv") || !strcmp(class, "Mpv") || !strcmp(instance, "mpv");
 	c->scratch = !strcmp(class, "dwm-scratchpad");
 	c->isark = !strcmp(class, "ark") || !strcmp(class, "Ark") || !strcmp(instance, "ark");
@@ -504,7 +506,7 @@ applyrules(Client *c)
 		}
 	}
 	/* steam games use separate steam_app_* classes. */
-	c->isfloating |= c->scratch || c->isark || !strcmp(class, "steam") || !strcmp(class, "Steam")
+	c->isfloating |= c->panel || c->scratch || c->isark || !strcmp(class, "steam") || !strcmp(class, "Steam")
 		|| !strcmp(class, "PrismLauncher") || !strcmp(class, "prismlauncher")
 		|| !strcmp(class, "org.prismlauncher.PrismLauncher");
 	if (ch.res_class)
@@ -1668,7 +1670,7 @@ manage(Window w, XWindowAttributes *wa, const SavedWindow *saved)
 		c->floatw = c->w; c->floath = c->h;
 		c->floatvalid = 1;
 	}
-	Client *terminal = swallowingterminal(c);
+	Client *terminal = c->panel ? NULL : swallowingterminal(c);
 	int background = !terminal && typing() && t != selmon->sel;
 	if (!background && (c->isfloating || !c->mon->lt[c->mon->sellt]->arrange))
 		XRaiseWindow(dpy, c->win);
@@ -1683,7 +1685,7 @@ manage(Window w, XWindowAttributes *wa, const SavedWindow *saved)
 	XChangeProperty(dpy, root, netatom[NetClientList], XA_WINDOW, 32, PropModeAppend,
 			(unsigned char *) &(c->win), 1);
 	XMoveResizeWindow(dpy, c->win, c->x + 2 * sw, c->y + titleheight(c), c->w, MAX(1, c->h - titleheight(c))); /* some windows require this */
-	if (!terminal)
+	if (!terminal && !c->panel)
 		XChangeProperty(dpy, root, overviewclients, XA_WINDOW, 32, PropModeAppend,
 		                (unsigned char *)&c->win, 1);
 	if (terminal) {
@@ -1993,7 +1995,10 @@ propertynotify(XEvent *e)
 		loadicon(c);
 		drawbar(c->mon);
 	} else if (ev->atom == XA_WM_CLASS && (c = wintoclient(ev->window))) {
+		int waspanel = c->panel;
 		refreshclass(c);
+		if (waspanel != c->panel)
+			updateclientlist();
 		drawbar(c->mon);
 	} else if (ev->state == PropertyDelete)
 		return; /* ignore */
@@ -3280,7 +3285,7 @@ updateclientlist(void)
 	n = 0;
 	for (Monitor *m = mons; m; m = m->next)
 		for (Client *c = m->clients; c; c = c->next)
-			if (!TABHIDDEN(c))
+			if (!c->panel && !TABHIDDEN(c))
 				list[n++] = c->win;
 	XChangeProperty(dpy, root, overviewclients, XA_WINDOW, 32,
 	                PropModeReplace, (unsigned char *)list, n);
