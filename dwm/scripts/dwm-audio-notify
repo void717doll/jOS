@@ -8,6 +8,36 @@ import time
 from pathlib import Path
 
 
+def default_sink():
+    return subprocess.check_output(['pactl', 'get-default-sink'], timeout=2, text=True).strip()
+
+
+def sinks():
+    return json.loads(subprocess.check_output(['pactl', '-f', 'json', 'list', 'sinks'], timeout=2))
+
+
+def headphones(connected):
+    default = default_sink()
+    for sink in sinks():
+        if sink['name'] != default:
+            continue
+        props = sink['properties']
+        card = props.get('device.name', '')
+        port = sink.get('active_port')
+        if (card, port) in connected:
+            key = (card, port)
+        else:
+            key = card
+        if key not in connected:
+            return None
+        if 'yichip' in card.lower() or props.get('device.icon_name', '').startswith('audio-head'):
+            return key
+        for item in sink['ports']:
+            if item['name'] == port and item['type'] in ('Headphones', 'Headset'):
+                return key
+    return None
+
+
 def devices():
     data = subprocess.check_output(['pactl', '-f', 'json', 'list', 'cards'], timeout=2)
     connected = {}
@@ -47,12 +77,21 @@ def watch():
     monitor = subprocess.Popen(['pactl', 'subscribe'], stdout=subprocess.PIPE)
     try:
         previous = devices()
+        active = headphones(previous)
         for event in monitor.stdout:
-            if b' on card #' not in event:
+            if b' on card #' not in event and b' on server #' not in event:
                 continue
-            # let the jack, microphone and default route settle together.
-            time.sleep(0.3)
+            # wireplumber can switch the default just before removing the old card.
+            if active is not None and b" on server #" in event:
+                time.sleep(0.15)
             current = devices()
+            if active is not None and active not in current:
+                subprocess.run([Path(__file__).with_name('dwm-action'), 'pause-playing'], timeout=6)
+            active = headphones(current)
+            if current == previous:
+                continue
+            # allow the new route to settle before playing the notification.
+            time.sleep(0.3)
             notify([previous[key] for key in previous if key not in current], False)
             notify([current[key] for key in current if key not in previous], True)
             previous = current

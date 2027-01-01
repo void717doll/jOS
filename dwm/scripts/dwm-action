@@ -138,7 +138,7 @@ brightness-*)
 	set_brightness "$value" "$direction" "$step" || fail 'could not change brightness; check backlight permissions'
 	exec "$bindir/dwm-status" --notify brightness
 	;;
-PlayPause|Pause|Next|Previous|Stop)
+PlayPause|Pause|Next|Previous|Stop|pause-playing)
 	command -v dbus-send >/dev/null 2>&1 || fail 'media controls need dbus-send'
 	players=$(timeout 2 dbus-send --session --print-reply --dest=org.freedesktop.DBus \
 		/org/freedesktop/DBus org.freedesktop.DBus.ListNames |
@@ -151,12 +151,17 @@ PlayPause|Pause|Next|Previous|Stop)
 			string:org.mpris.MediaPlayer2.Player string:PlaybackStatus 2>/dev/null) || continue
 		case "$status" in
 		*'"Playing"'*)
+			if [ "$action" = pause-playing ]; then
+				timeout 2 dbus-send --session --print-reply --dest="$player" \
+					/org/mpris/MediaPlayer2 org.mpris.MediaPlayer2.Player.Pause >/dev/null || :
+				continue
+			fi
 			selected=$player
 			break
 			;;
 		esac
 	done
-	[ -n "$selected" ] || exit 0
+	[ "$action" != pause-playing ] && [ -n "$selected" ] || exit 0
 	exec timeout 2 dbus-send --session --print-reply --dest="$selected" \
 		/org/mpris/MediaPlayer2 "org.mpris.MediaPlayer2.Player.$action"
 	;;

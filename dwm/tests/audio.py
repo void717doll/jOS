@@ -15,11 +15,20 @@ snapshots = iter([[usb], [usb], [], [usb], [usb, jack], [usb, jack, bluetooth], 
 paused = iter([False, False, False, False, True])
 
 
-def output(command, timeout):
+def output(command, timeout, **kwargs):
+    global active
+    if command == ['pactl', 'get-default-sink']:
+        return 'default'
+    if command[-1] == 'sinks':
+        return json.dumps([{'name': 'default', 'properties': {'device.name': active['name']},
+                            'active_port': 'phones', 'ports': [{'name': 'phones', 'type': 'Headphones'}]}])
+
     if command == ['dunstctl', 'is-paused']:
         return b'true' if next(paused) else b'false'
     assert command == ['pactl', '-f', 'json', 'list', 'cards']
-    return json.dumps(next(snapshots))
+    cards = next(snapshots)
+    active = cards[-1] if cards else jack
+    return json.dumps(cards)
 
 
 with patch('subprocess.Popen') as monitor, patch('subprocess.check_output', output), \
@@ -28,6 +37,7 @@ with patch('subprocess.Popen') as monitor, patch('subprocess.check_output', outp
     audio['watch']()
     monitor.return_value.terminate.assert_called_once()
     commands = [call.args[0] for call in run.call_args_list]
+    assert len([cmd for cmd in commands if cmd[-1] == 'pause-playing']) == 2
     assert [cmd[-2:] for cmd in commands if cmd[0] == 'dunstify'] == [
         ['audio disconnected', 'Yichip USB-Audio'],
         ['audio connected', 'Yichip USB-Audio'],

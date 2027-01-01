@@ -309,6 +309,10 @@ esac
 *) printf '%s\\n' "$*" >> "$TRACE";;
 esac
 ''')
+    for playback in ('Playing', 'Paused'):
+        trace.write_text('')
+        subprocess.run([bindir / 'dwm-action', 'pause-playing'], env=dict(env, PLAYING=playback), check=True)
+        assert trace.read_text().count('org.mpris.MediaPlayer2.Player.Pause') == (playback == 'Playing')
     for action in ('PlayPause', 'Pause', 'Next', 'Previous', 'Stop'):
         trace.write_text('')
         subprocess.run([bindir / 'dwm-action', action], env=env, check=True)
