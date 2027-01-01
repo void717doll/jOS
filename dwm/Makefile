@@ -16,7 +16,7 @@ dwm-overview: overview.c drw.o util.o drw.h util.h appearance.h
 
 ${OBJ}: config.h config.mk drw.h
 
-dwm.o: desktop.c appearance.h
+dwm.o: desktop.c tabs.c appearance.h
 
 config.h: config.def.h
 	cp config.def.h $@
@@ -30,7 +30,7 @@ clean:
 dist: clean
 	mkdir -p dwm-${VERSION}
 	cp -R LICENSE Makefile config.def.h config.mk \
-	dwm.1 overview.c desktop.c appearance.h LICENSE.berry drw.h util.h ${SRC} dwm-${VERSION}
+	dwm.1 overview.c desktop.c tabs.c appearance.h LICENSE.berry drw.h util.h ${SRC} dwm-${VERSION}
 	tar -cf dwm-${VERSION}.tar dwm-${VERSION}
 	gzip dwm-${VERSION}.tar
 	rm -rf dwm-${VERSION}
@@ -51,7 +51,6 @@ check: all
 	$(MAKE) -C ../st check
 	$(MAKE) -C ../slock check
 	$(MAKE) -C ../dmenu
-	$(MAKE) -C ../tabbed check
 	@check_binary=$$(mktemp); trap 'rm -f "$$check_binary"' EXIT HUP INT TERM; \
 	${CC} ${CFLAGS} -g -fsanitize=address,undefined -o "$$check_binary" tests/input.c drw.c util.c ${LDFLAGS} \
 	-Wl,--wrap=fork,--wrap=XKeycodeToKeysym \
@@ -88,7 +87,6 @@ check: all
 
 check-x11: all
 	$(MAKE) -C ../dmenu
-	$(MAKE) -C ../tabbed
 	python3 tests/x11.py
 
 .PHONY: all clean dist install uninstall check check-x11

@@ -8,7 +8,6 @@ static Clr *drawn_scheme;
 static int segments;
 static char rendered[256];
 static XEvent tab_event;
-static int tab_messages;
 static int copied, flushed;
 static int pointerx, pointery, motionx, motiony, mouseevent, pointerwarps, pointerreleases;
 static Bool pointervalid = True;
@@ -230,7 +229,6 @@ Atom __wrap_XInternAtom(Display *display, const char *name, Bool only_existing) 
 Status __wrap_XSendEvent(Display *display, Window window, Bool propagate, long mask, XEvent *event)
 {
 	tab_event = *event;
-	tab_messages++;
 	return 1;
 }
 
@@ -362,43 +360,26 @@ main(void)
 		assert(copied == 1 && flushed == 1);
 	}
 	{
-		Client other = {.win = 20, .tags = 1, .mon = &monitor};
-		client = (Client){.win = 10, .tags = 1, .mon = &monitor, .next = &other};
-		monitor.clients = monitor.sel = &client;
-		monitor.tagset[0] = 1;
-		xatom[TabGroup] = 42;
-		grouptabs(NULL);
-		assert(launches == 4 && tab_messages == 0);
-		other.win = 100;
-		refreshclass(&other);
-		grouptabs(NULL);
-		assert(tab_messages == 1 && tab_event.xclient.window == 100);
-		assert(tab_event.xclient.data.l[0] == 0 && tab_event.xclient.data.l[1] == 10);
-		client.win = 100;
-		refreshclass(&client);
-		other.win = 20;
-		refreshclass(&other);
-		grouptabs(NULL);
-		assert(tab_messages == 2 && tab_event.xclient.data.l[1] == 20);
-		other.win = 101;
-		refreshclass(&other);
-		grouptabs(NULL);
-		assert(tab_messages == 2 && launches == 4);
-		ungrouptab(NULL);
-		assert(tab_messages == 3 && tab_event.xclient.data.l[0] == 1);
-		client.win = 10;
-		refreshclass(&client);
-		ungrouptab(NULL);
-		other.ishidden = 1;
-		grouptabs(NULL);
-		assert(tab_messages == 3 && launches == 4);
-		other.ishidden = 0;
-		other.win = 20;
-		refreshclass(&other);
-		monitor.lt[0] = &layouts[1];
-		grouptabs(NULL);
-		assert(launches == 5 && tab_messages == 3);
-		monitor.clients = monitor.sel = NULL;
+		Client members[5] = {0};
+		Client *items[5];
+		Tabs t = {.items = items, .count = 5, .selected = 4};
+		int first, count;
+		for (int i = 0; i < 5; i++) {
+			items[i] = &members[i];
+			members[i].tabs = &t;
+			members[i].mon = &monitor;
+			members[i].w = 240;
+			members[i].tags = 1;
+		}
+		tabrange(items[4], &first, &count);
+		assert(first == 3 && count == 2);
+		assert(TABHIDDEN(items[2]) && !TABHIDDEN(items[4]));
+		t.selected = 0;
+		tabrange(items[0], &first, &count);
+		assert(first == 0 && count == 2);
+		items[0]->w = 1;
+		tabrange(items[0], &first, &count);
+		assert(first == 0 && count == 1);
 	}
 	{
 		Clr palette[LENGTH(colors)][3] = {0};

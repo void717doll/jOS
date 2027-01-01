@@ -57,7 +57,8 @@
 #define INTERSECT(x,y,w,h,m)    (MAX(0, MIN((x)+(w),(m)->wx+(m)->ww) - MAX((x),(m)->wx)) \
 				 * MAX(0, MIN((y)+(h),(m)->wy+(m)->wh) - MAX((y),(m)->wy)))
 #define ISTAGVISIBLE(C)         ((C)->tags & (C)->mon->tagset[(C)->mon->seltags])
-#define ISVISIBLE(C)            (ISTAGVISIBLE(C) && !(C)->ishidden && !(C)->mon->showdesktop)
+#define TABHIDDEN(C)            ((C)->tabs && activetab((C)->tabs) != (C))
+#define ISVISIBLE(C)            (!TABHIDDEN(C) && ISTAGVISIBLE(C) && !(C)->ishidden && !(C)->mon->showdesktop)
 #define MOUSEMASK               (BUTTONMASK|PointerMotionMask)
 #define WIDTH(X)                ((X)->w + 2 * (X)->bw)
 #define HEIGHT(X)               ((X)->h + 2 * (X)->bw)
@@ -79,7 +80,7 @@ enum { NetSupported, NetWMName, NetWMState, NetWMCheck,
 	NetSystemTray, NetSystemTrayOP, NetSystemTrayOrientation,
 	NetWMFullscreen, NetActiveWindow, NetWMWindowType,
 	NetWMWindowTypeDialog, NetWMWindowTypeUtility, NetWMWindowTypeNotification, NetClientList, NetWMFrameExtents, NetLast }; /* EWMH atoms */
-enum { Manager, Xembed, XembedInfo, TabGroup, XLast };
+enum { Manager, Xembed, XembedInfo, XLast };
 enum { WMProtocols, WMDelete, WMState, WMTakeFocus, WMLast }; /* default atoms */
 enum { ClkTagBar, ClkLtSymbol, ClkStatusText, ClkBattery, ClkAudio, ClkWifi, ClkBluetooth, ClkWeather, ClkClock, ClkNotifications, ClkUpdates, ClkKeepAwake, ClkWinTitle,
 	ClkClientWin, ClkRootWin, ClkLast }; /* clicks */
@@ -117,6 +118,11 @@ typedef struct {
 
 typedef struct Monitor Monitor;
 typedef struct Client Client;
+typedef struct {
+	Client **items;
+	int count, selected;
+} Tabs;
+
 struct Client {
 	char name[256];
 	float mina, maxa;
@@ -132,7 +138,8 @@ struct Client {
 	int floatx, floaty, floatw, floath, floatvalid, alwaysfloating, ismpv, isark;
 	int titlex, titlew, groupcount;
 	XrmQuark group, appclass;
-	int tabgroup, singletab, dialog;
+	Tabs *tabs;
+	int tabwidth, dialog;
 	char grouplabel[128];
 	const char *barlabel;
 	unsigned int tags;
@@ -225,6 +232,8 @@ static void cycle_flycolors(const Arg *arg);
 static void update_scheme(void);
 static void loadresources(int reload);
 static void alttab(const Arg *arg);
+static Client *activetab(Tabs *t);
+static void drawtabs(Client *c, int selected);
 static void grouptabs(const Arg *arg);
 static void ungrouptab(const Arg *arg);
 static void endalttab(int accept);
@@ -434,10 +443,7 @@ cacheclass(Client *c, XClassHint *hint)
 	c->ismpv = !strcmp(class, "mpv") || !strcmp(class, "Mpv") || !strcmp(instance, "mpv");
 	c->isark = !strcmp(class, "ark") || !strcmp(class, "Ark") || !strcmp(instance, "ark");
 	c->appclass = *class ? XrmStringToQuark(class) : NULLQUARK;
-	c->tabgroup = !strcmp(class, "tabbed") && !strcmp(instance, "dwm-tabs");
-	if (c->tabgroup)
-		c->paintedselected = -1;
-	if (c->dialog || c->tabgroup)
+	if (c->dialog)
 		c->group = NULLQUARK;
 	else if (c->ismpv)
 		c->group = XrmStringToQuark("mpv");
@@ -624,6 +630,8 @@ buttonpress(XEvent *e)
 		return;
 	}
 	if ((c = titleclient(ev->window))) {
+		if (c->tabs && tabclick(c, ev))
+			return;
 		focus(c);
 		restack(c->mon);
 		if (ev->button == Button1 && (c->isfloating || !c->mon->lt[c->mon->sellt]->arrange))
@@ -915,7 +923,7 @@ configurerequest(XEvent *e)
 	XWindowChanges wc;
 
 	if ((c = wintoclient(ev->window))) {
-		if (c->isfullscreen) {
+		if (c->isfullscreen || TABHIDDEN(c)) {
 			configure(c);
 			XSync(dpy, False);
 			return;
@@ -1162,7 +1170,7 @@ drawbar(Monitor *m)
 		occ |= c->tags;
 		if (c->isurgent)
 			urg |= c->tags;
-		if (!ISTAGVISIBLE(c) || c->tabgroup)
+		if (!ISTAGVISIBLE(c))
 			continue;
 		leader = c;
 		if (c->group) {
@@ -1268,6 +1276,7 @@ expose(XEvent *e)
 
 	Client *c;
 	if ((c = titleclient(ev->window))) {
+		c->tabwidth = 0;
 		if (ev->count == 0)
 			drawtitlebar(c);
 		return;
@@ -1283,6 +1292,20 @@ expose(XEvent *e)
 void
 focus(Client *c)
 {
+	int switched = c && TABHIDDEN(c) && ISTAGVISIBLE(c);
+	if (switched) {
+		Tabs *t = c->tabs;
+		Client *old = activetab(t);
+		if (old->isfullscreen)
+			setfullscreen(old, 0);
+		old->ishidden = 0;
+		setclientstate(old, NormalState);
+		for (int i = 0; i < t->count; i++)
+			if (t->items[i] == c) {
+				selecttab(t, i);
+				break;
+			}
+	}
 	if (!c || !ISVISIBLE(c))
 		for (c = selmon->stack; c && !ISVISIBLE(c); c = c->snext);
 	if (selmon->sel && selmon->sel != c)
@@ -1303,6 +1326,8 @@ focus(Client *c)
 		XDeleteProperty(dpy, root, netatom[NetActiveWindow]);
 	}
 	selmon->sel = c;
+	if (switched)
+		arrange(selmon);
 	drawbars();
 }
 
@@ -1370,8 +1395,6 @@ getatomprop(Client *c, Atom prop)
 	Atom req = XA_ATOM;
 	if (prop == xatom[XembedInfo])
 		req = xatom[XembedInfo];
-	else if (prop == xatom[TabGroup])
-		req = XA_CARDINAL;
 
 	if (XGetWindowProperty(dpy, c->win, prop, 0L, sizeof atom, False, req,
 			       &da, &format, &nitems, &dl, &p) == Success && p) {
@@ -1496,6 +1519,10 @@ grabkeys(void)
 							 root, True,
 							 GrabModeAsync, GrabModeAsync);
 		XFree(syms);
+		for (Monitor *m = mons; m; m = m->next)
+			for (Client *c = m->clients; c; c = c->next)
+				if (c->tabs)
+					grabtabkeys(c);
 	}
 }
 
@@ -1539,6 +1566,8 @@ keypress(XEvent *e)
 		}
 		return;
 	}
+	if (selmon->sel && selmon->sel->tabs && tabkey(selmon->sel, keysym, CLEANMASK(ev->state)))
+		return;
 	for (i = 0; i < LENGTH(keys); i++)
 		if (keysym == keys[i].keysym
 		    && CLEANMASK(keys[i].mod) == CLEANMASK(ev->state)
@@ -1604,8 +1633,6 @@ manage(Window w, XWindowAttributes *wa, const SavedWindow *saved)
 	updateclientdesktop(c);
 
 	XSelectInput(dpy, w, FocusChangeMask|PropertyChangeMask|StructureNotifyMask|PointerMotionMask);
-	if (c->tabgroup)
-		c->singletab = getatomprop(c, xatom[TabGroup]) == 1;
 	c->bw = borderpx;
 	createtitlebar(c);
 	c->y -= titleheight(c);
@@ -1938,16 +1965,6 @@ propertynotify(XEvent *e)
 	else if (ev->atom == XA_WM_CLASS && (c = wintoclient(ev->window))) {
 		refreshclass(c);
 		drawbar(c->mon);
-	} else if (ev->atom == xatom[TabGroup] && (c = wintoclient(ev->window)) && c->tabgroup) {
-		int single = getatomprop(c, xatom[TabGroup]) == 1;
-		if (single != c->singletab) {
-			c->singletab = single;
-			if (single && !c->titlebar)
-				createtitlebar(c);
-			c->paintedselected = -1;
-			updateframe(c);
-			drawtitlebar(c);
-		}
 	} else if (ev->state == PropertyDelete)
 		return; /* ignore */
 	else if ((c = wintoclient(ev->window))) {
@@ -2043,6 +2060,8 @@ resizeclient(Client *c, int x, int y, int w, int h)
 	c->oldw = c->w; c->w = wc.width = w;
 	c->oldh = c->h; c->h = MAX(h, titleheight(c) + 1);
 	updatehandles(c);
+	if (TABHIDDEN(c))
+		wc.x = -2 * WIDTH(c);
 	wc.y = y + titleheight(c);
 	wc.height = MAX(1, c->h - titleheight(c));
 	wc.border_width = c->bw;
@@ -2301,7 +2320,7 @@ restart(const Arg *arg)
 				goto failed;
 		}
 	}
-	if (fflush(file) || fseek(file, 0, SEEK_SET) ||
+	if (!savetabs(file) || fflush(file) || fseek(file, 0, SEEK_SET) ||
 	    fcntl(fileno(file), F_SETFD, 0) < 0 ||
 	    fcntl(ConnectionNumber(dpy), F_SETFD, FD_CLOEXEC) < 0)
 		goto failed;
@@ -2330,6 +2349,10 @@ restoresession(FILE *file)
 		if (systray)
 			dockicon(icon);
 	while (fread(&state, sizeof state, 1, file) == 1) {
+		if (state.count == -1) {
+			restoretabs(file);
+			break;
+		}
 		if (state.count < 0 || state.count > 65535)
 			break;
 		SavedWindow *windows = ecalloc(state.count + 1, sizeof *windows);
@@ -2406,6 +2429,18 @@ sendmon(Client *c, Monitor *m)
 	if (c->mon == m)
 		return;
 	unfocus(c, 1);
+	if (c->tabs) {
+		for (int i = 0; i < c->tabs->count; i++) {
+			Client *member = c->tabs->items[i];
+			if (member == c)
+				continue;
+			detach(member);
+			detachstack(member);
+			member->mon = m;
+			attach(member);
+			attachstack(member);
+		}
+	}
 	detach(c);
 	detachstack(c);
 	c->mon = m;
@@ -2476,6 +2511,8 @@ setfocus(Client *c)
 void
 setfullscreen(Client *c, int fullscreen)
 {
+	if (fullscreen && TABHIDDEN(c))
+		return;
 	if (fullscreen && !c->isfullscreen) {
 		XChangeProperty(dpy, c->win, netatom[NetWMState], XA_ATOM, 32,
 				PropModeReplace, (unsigned char*)&netatom[NetWMFullscreen], 1);
@@ -2680,7 +2717,6 @@ setup(int restoring)
 	netatom[NetWMWindowTypeNotification] = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_NOTIFICATION", False);
 	netatom[NetClientList] = XInternAtom(dpy, "_NET_CLIENT_LIST", False);
 	netatom[NetWMFrameExtents] = XInternAtom(dpy, "_NET_FRAME_EXTENTS", False);
-	xatom[TabGroup] = XInternAtom(dpy, "_TABBED_GROUP", False);
 	xatom[Manager] = XInternAtom(dpy, "MANAGER", False);
 	xatom[Xembed] = XInternAtom(dpy, "_XEMBED", False);
 	xatom[XembedInfo] = XInternAtom(dpy, "_XEMBED_INFO", False);
@@ -3005,11 +3041,13 @@ unmanage(Client *c, int destroyed)
 		m->preservestack = c->isfloating || !m->lt[m->sellt]->arrange;
 		if (m == selmon && m->sel == c) {
 			refocus = 1;
-			closinggroup = c->group;
+			closinggroup = c->tabs ? NULLQUARK : c->group;
 		}
 	}
 	endalttab(0);
 
+	if (c->tabs)
+		removetab(c, destroyed);
 	dismisspopups(c->win);
 	destroyhandles(c);
 	if (c->titlebar)
@@ -3128,8 +3166,13 @@ updateclientdesktop(Client *c)
 			}
 		}
 	}
-	XChangeProperty(dpy, c->win, netwmdesktop, XA_CARDINAL, 32,
-	                PropModeReplace, (unsigned char *)&desktop, 1);
+	int members = c->tabs ? c->tabs->count : 1;
+	for (int j = 0; j < members; j++) {
+		Client *member = c->tabs ? c->tabs->items[j] : c;
+		member->tags = c->tags;
+		XChangeProperty(dpy, member->win, netwmdesktop, XA_CARDINAL, 32,
+		                PropModeReplace, (unsigned char *)&desktop, 1);
+	}
 }
 
 void
@@ -3447,6 +3490,10 @@ updatetitle(Client *c)
 		gettextprop(c->win, XA_WM_NAME, c->name, sizeof c->name);
 	if (c->name[0] == '\0') /* hack to mark broken clients */
 		strcpy(c->name, broken);
+	if (c->tabs) {
+		c = activetab(c->tabs);
+		c->tabwidth = 0;
+	}
 	drawtitlebar(c);
 }
 

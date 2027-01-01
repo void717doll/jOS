@@ -3,8 +3,6 @@
 static int
 titleheight(Client *c)
 {
-	if (c->tabgroup && !c->singletab)
-		return 0;
 	return titles && c->titlebar && !c->isfullscreen ? titlebarheight + 2 * c->bw : 0;
 }
 
@@ -32,7 +30,7 @@ createtitlebar(Client *c)
 		.background_pixel = titlescheme[0][ColBg].pixel
 	};
 
-	if (!c->singletab && c->appclass && !strcmp(XrmQuarkToString(c->appclass), "tabbed"))
+	if (c->appclass && !strcmp(XrmQuarkToString(c->appclass), "tabbed"))
 		return;
 	/* berry keeps a separate decoration window behind the application. */
 	c->titlebar = XCreateWindow(dpy, root, c->x, c->y, MAX(1, c->w), MAX(1, c->h),
@@ -48,21 +46,16 @@ drawtitlebar(Client *c)
 	Pixmap border;
 	GC gc;
 
-	selected = c->mon == selmon && c == selmon->sel;
-	if (c->tabgroup && !c->singletab) {
-		if (c->paintedselected != selected) {
-			sendevent(c->win, xatom[TabGroup], NoEventMask, 2,
-				titlescheme[selected][ColBg].pixel, titlescheme[0][ColBg].pixel, 0, 0);
-			c->paintedselected = selected;
-		}
-		return;
-	}
 	if (!titles || !c->titlebar || !c->titlemapped || c->isfullscreen)
 		return;
+	selected = c->mon == selmon && c == selmon->sel;
 	/* x keeps the installed border pixmap across moves and width changes. */
 	height = MAX(1, c->h - titleheight(c)) + 2 * c->bw;
-	if (c->paintedheight == height && c->paintedselected == selected)
+	if (c->paintedheight == height && c->paintedselected == selected) {
+		if (c->tabs && c->tabwidth != c->w)
+			drawtabs(c, selected);
 		return;
+	}
 	c->paintedheight = height;
 	c->paintedselected = selected;
 	XSetWindowBorder(dpy, c->titlebar, titlescheme[selected][ColBorder].pixel);
@@ -79,9 +72,10 @@ drawtitlebar(Client *c)
 		XFreeGC(dpy, gc);
 		XFreePixmap(dpy, border);
 	}
-	/* stacked windows use tabbed's labels; ordinary frames stay blank. */
 	XSetWindowBackground(dpy, c->titlebar, titlescheme[selected][ColBg].pixel);
 	XClearWindow(dpy, c->titlebar);
+	if (c->tabs)
+		drawtabs(c, selected);
 }
 
 static void
@@ -164,48 +158,7 @@ groupmenu(Client *c)
 	free(args);
 }
 
-void
-grouptabs(const Arg *arg)
-{
-	Client *selected = selmon->sel, *next;
-	char first[32], second[32];
-	const char *command[] = { "tabbed", "-c", "-G", first, "-G", second, NULL };
-	int grouped, floating;
-
-	if (!selected || selected->isfullscreen)
-		return;
-	grouped = selected->tabgroup;
-	floating = selected->isfloating || !selected->mon->lt[selected->mon->sellt]->arrange;
-	for (next = selected->next; next; next = next->next)
-		if (ISVISIBLE(next) && (floating || !next->isfloating) && !next->isfullscreen
-		    && !(grouped && next->tabgroup))
-			break;
-	if (!next)
-		for (next = selmon->clients; next && next != selected; next = next->next)
-			if (ISVISIBLE(next) && (floating || !next->isfloating) && !next->isfullscreen
-			    && !(grouped && next->tabgroup))
-				break;
-	if (!next || next == selected)
-		return;
-	if (grouped)
-		sendevent(selected->win, xatom[TabGroup], NoEventMask, 0, next->win, 0, 0, 0);
-	else if (next->tabgroup)
-		sendevent(next->win, xatom[TabGroup], NoEventMask, 0, selected->win, 0, 0, 0);
-	else {
-		snprintf(first, sizeof first, "0x%lx", selected->win);
-		snprintf(second, sizeof second, "0x%lx", next->win);
-		spawn(&(Arg){.v = command});
-	}
-}
-
-void
-ungrouptab(const Arg *arg)
-{
-	if (selmon->sel && selmon->sel->tabgroup)
-		sendevent(selmon->sel->win, xatom[TabGroup], NoEventMask, 1, None, 0, 0, 0);
-	else
-		resizefloating(&(Arg){.i = -50});
-}
+#include "tabs.c"
 
 void
 drawalttab(void)
@@ -948,8 +901,7 @@ directionalclient(const Arg *arg, int tiled)
 void
 movedirection(const Arg *arg)
 {
-	Client *c = selmon->sel, *other, **a, **b, *next;
-	float weight;
+	Client *c = selmon->sel, *other;
 
 	if (!c || c->isfullscreen)
 		return;
@@ -960,16 +912,7 @@ movedirection(const Arg *arg)
 	if (!(other = directionalclient(arg, 1)))
 		return;
 
-	for (a = &selmon->clients; *a != c; a = &(*a)->next);
-	for (b = &selmon->clients; *b != other; b = &(*b)->next);
-	*a = other;
-	*b = c;
-	next = c->next;
-	c->next = other->next;
-	other->next = next;
-	weight = c->tileweight;
-	c->tileweight = other->tileweight;
-	other->tileweight = weight;
+	swaptiles(c, other);
 	arrange(selmon);
 }
 

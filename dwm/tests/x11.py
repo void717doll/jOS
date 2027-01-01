@@ -88,7 +88,7 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
     launcher = binpath / 'dmenu_run'
     launcher.write_text('#!/bin/sh\nprintf "launch\\n" >> "$LAUNCH_LOG"\nchoice=$(printf "st\\nfirefox\\n" | dmenu "$@")\n[ -z "$choice" ] || printf "%s\\n" "$choice" >> "$CHOICE_LOG"\n')
     launcher.chmod(0o755)
-    env = dict(os.environ, PATH=f'{binpath}:{project}:{project.parent / "dmenu"}:{project.parent / "tabbed"}:/usr/bin:/bin',
+    env = dict(os.environ, PATH=f'{binpath}:{project}:{project.parent / "dmenu"}:/usr/bin:/bin',
                LAUNCH_LOG=str(launches), CHOICE_LOG=str(temporary / 'choices'),
                XDG_STATE_HOME=str(temporary / 'state'))
     wm = server = compositor = None
@@ -168,25 +168,10 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 title = extents[2] - border if len(extents) == 4 else 0
                 return left, top - title, width, height + title, border
 
-            def tabs_fit(group, *tabs):
-                _, _, width, height, _ = geometry(group)
-                for tab in tabs:
-                    left, top, tw, th, border = geometry(tab)
-                    if (top == 0) != (len(tabs) == 1):
-                        return False
-                    if left != 0 or tw != width or top + th != height or border != 0:
-                        return False
-                expected = 33 if len(tabs) == 1 else 1
-                return prop(group, '_NET_FRAME_EXTENTS') == [1, 1, expected, 1]
-
             def focused_window():
                 focused, revert = W(), I()
                 x.XGetInputFocus(display, C.byref(focused), C.byref(revert))
                 return focused.value
-
-            def tab_group():
-                group = find_window(b'dwm-tabs')
-                return group if group in prop(root, '_NET_CLIENT_LIST') else None
 
             def key(symbol, down):
                 code = x.XKeysymToKeycode(display, symbol)
@@ -700,125 +685,132 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
             assert x.XGrabKeyboard(display, root, 0, 1, 1, 0) == 0, 'closing a switcher window left input grabbed'
             x.XUngrabKeyboard(display, 0)
             assert wm.poll() is None, 'dwm crashed'
-            chord(0xffeb, 0xffe1, ord('='))
-            wait_for(tab_group, 'group shortcut did not create a tab container')
-            group = tab_group()
-            wait_for(lambda: parent_of(second) == group and parent_of(third) == group,
-                     'windows were not attached to the tab group')
-            wait_for(lambda: tabs_fit(group, second, third), 'initial tabs do not fill the group')
-            assert prop(group, '_NET_FRAME_EXTENTS') == [1, 1, 1, 1], 'tabbed has a duplicate title strip'
-            # leave room to move the group away from screen edges.
-            test.XTestFakeMotionEvent(display, 0, 100, 140, 0)
-            chord(0xffeb, 0xffe1, ord('f'))
-            left, top, width, height, _ = geometry(group)
-            superdrag(left + width // 2, top + 10, 20, 15)
-            wait_for(lambda: geometry(group)[:2] == (left + 20, top + 15),
-                     'super-drag did not move the floating tab group')
-            chord(0xffeb, 0xffe1, ord('t'))
-            wait_for(lambda: focused_window() in (second, third), 'no tab has keyboard focus')
-            selected_tab = focused_window()
-            other_tab = third if selected_tab == second else second
+
+            def visible(w):
+                return geometry(w)[0] >= 0
+
+            def group():
+                chord(0xffeb, 0xffe1, ord('='))
+
+            def detach():
+                chord(0xffeb, 0xffe1, ord('-'))
+
+            def check_pair():
+                return visible(second) != visible(third)
+
+            group()
+            wait_for(check_pair, 'group must occupy a single layout slot')
+            assert parent_of(second) == parent_of(third) == root
+            assert set(prop(root, '_NET_CLIENT_LIST')) == {second, third}
+            assert not find_window(b'dwm-tabs')
+            selected = focused_window()
+            other = third if selected == second else second
+            assert selected in (second, third)
+            frame = geometry(selected)
+            assert prop(selected, '_NET_FRAME_EXTENTS') == [1, 1, 33, 1]
+            def title_pixel(w, fraction):
+                left, top, width, _, _ = geometry(w)
+                image = x.XGetImage(display, root, left + int(width * fraction), top - 28, 1, 1, 0xffffffff, 2)
+                pixel = x.XGetPixel(image, 0, 0)
+                x.XDestroyImage(image)
+                return pixel
+
+            wait_for(lambda: title_pixel(selected, .25) != title_pixel(selected, .75),
+                     'tab strip did not highlight the active window')
             chord(0xffeb, 0xffe1, 0xff53)
-            wait_for(lambda: focused_window() == other_tab, 'super+shift+right did not switch tabs')
-            chord(0xffeb, 0xffe1, 0xff51)
-            wait_for(lambda: focused_window() == selected_tab, 'super+shift+left did not switch back')
-            def tab_colors():
-                width = geometry(group)[2]
-                colors = []
-                for px in (2, width - 3):
-                    image = x.XGetImage(display, group, px, 2, 1, 1, 0xffffffff, 2)
-                    colors.append(x.XGetPixel(image, 0, 0))
-                    x.XDestroyImage(image)
-                return set(colors)
-
-            test.XTestFakeMotionEvent(display, 0, 100, 140, 0)
-            wait_for(lambda: len(tab_colors()) == 2, 'active tab was not highlighted')
-            original_geometry = geometry(group)
-            temporary_window = window('temporary window beside tab group')
-            wait_for(lambda: temporary_window in prop(root, '_NET_CLIENT_LIST'), 'temporary window was not managed')
-            wait_for(lambda: geometry(group) != original_geometry, 'group did not make room for the new window')
-            wait_for(lambda: tabs_fit(group, second, third), 'inactive tabs kept the old layout size')
-            tx, ty, tw, th, _ = geometry(temporary_window)
-            drag(tx + tw // 2, ty + th // 2, 0, 0)
-            wait_for(lambda: focused_window() == temporary_window, 'focus did not leave the group')
-            wait_for(lambda: len(tab_colors()) == 1, 'unfocused group kept its active title color')
-            x.XDestroyWindow(display, temporary_window)
-            x.XFlush(display)
-            wait_for(lambda: geometry(group) == original_geometry,
-                     'group did not return to its position after closing the temporary window')
-            wait_for(lambda: tabs_fit(group, second, third), 'tab sizes were not restored with the group')
-            wait_for(lambda: len(tab_colors()) == 2, 'group did not regain its active title color')
+            wait_for(lambda: focused_window() == other, 'next tab did not get focus')
+            assert geometry(other) == frame and not visible(selected)
             chord(0xffe3, 0xff09)
-            detached_tab = focused_window()
-            assert detached_tab in (second, third), 'no selected tab to detach'
-            remaining_tab = third if detached_tab == second else second
-            chord(0xffeb, 0xffe1, ord('-'))
-            wait_for(lambda: parent_of(detached_tab) == root and detached_tab in prop(root, '_NET_CLIENT_LIST'),
-                     'selected tab did not become a standalone window')
-            assert parent_of(remaining_tab) == group and tab_group() == group, 'detaching also removed the other tab'
-            wait_for(lambda: tabs_fit(group, remaining_tab), 'remaining tab did not resize with its group')
-            wait_for(lambda: prop(root, '_NET_ACTIVE_WINDOW') == [detached_tab], 'detached tab did not receive focus')
-            chord(0xffe9, 0xff09)
-            wait_for(lambda: focused_window() == remaining_tab, 'could not return to the remaining tab')
-            chord(0xffeb, 0xffe1, ord('-'))
-            wait_for(lambda: parent_of(second) == root and parent_of(third) == root and not tab_group(),
-                     'detaching the final tab did not close its empty group')
-            wait_for(lambda: prop(second, '_NET_FRAME_EXTENTS') == [1, 1, 33, 1],
-                     'detaching did not restore the blank berry frame')
-            chord(0xffeb, 0xffe1, ord('='))
-            wait_for(tab_group, 'could not regroup detached windows')
-            group = tab_group()
-            wait_for(lambda: parent_of(second) == group and parent_of(third) == group, 'regrouping failed')
+            wait_for(lambda: focused_window() == selected, 'ctrl+tab did not switch back')
+            restart()
+            wait_for(lambda: focused_window() == selected and check_pair(), 'restart lost tab group')
+            chord(0xffe3, 0xffe1, 0xff09)
+            wait_for(lambda: focused_window() == other, 'restart lost tab keys')
+            chord(0xffeb, 0xffe1, ord('2'))
+            wait_for(lambda: all(prop(w, '_NET_WM_DESKTOP') == [1] for w in (second, third)),
+                     'workspace move split a group')
+            chord(0xffeb, ord('2'))
+            wait_for(lambda: focused_window() == other and check_pair(), 'workspace lost selected tab')
+            chord(0xffeb, 0xffe1, ord('1'))
+            chord(0xffeb, ord('1'))
+            wait_for(lambda: focused_window() == other and check_pair(), 'returning split tabs')
+            chord(0xffeb, 0xffe1, ord('f'))
+            left, top, width, height, _ = geometry(other)
+            superdrag(left + width // 2, top + 10, 20, 15)
+            moved = geometry(other)
+            assert moved[:2] == (left + 20, top + 15), 'floating tab group did not move'
+            chord(0xffeb, 0xffe1, 0xff51)
+            wait_for(lambda: geometry(selected) == moved, 'switching moved a floating group')
+            chord(0xffeb, 0xffe1, ord('t'))
+            detach()
+            wait_for(lambda: visible(second) and visible(third), 'detach lost a window')
+            assert focused_window() == selected
+            x.XSync(display, 1)
+            chord(0xffe3, 0xff09)
+            event = C.create_string_buffer(192)
+            wait_for(lambda: x.XCheckTypedWindowEvent(display, selected, 2, event), 'tab keys stayed grabbed')
+            group()
+            wait_for(check_pair, 'could not regroup')
             fourth = window('added to existing group')
-            wait_for(lambda: prop(root, '_NET_ACTIVE_WINDOW') == [fourth], 'new window did not receive focus')
-            chord(0xffeb, 0xffe1, ord('='))
-            wait_for(lambda: parent_of(fourth) == group, 'new window did not join the existing group')
-            chord(0xffeb, 0xffe1, ord('-'))
-            wait_for(lambda: parent_of(fourth) == root and parent_of(second) == group and parent_of(third) == group,
-                     'detaching the active tab did not preserve the remaining group')
-
-            message = ClientMessage(type=33, display=display, window=group, format=32,
-                                    message_type=x.XInternAtom(display, b'WM_PROTOCOLS', 0))
-            message.data[0] = x.XInternAtom(display, b'WM_DELETE_WINDOW', 0)
-            x.XSendEvent(display, group, 0, 0, C.byref(message))
+            wait_for(lambda: focused_window() == fourth, 'new window did not receive focus')
+            group()
+            windows = (second, third, fourth)
+            wait_for(lambda: sum(map(visible, windows)) == 1, 'third tab did not join')
+            chord(0xffe3, 0xffe1, ord('j'))
+            chord(0xffe3, ord('3'))
+            wait_for(lambda: focused_window() == other, 'reordering did not move the last tab left')
+            chord(0xffe3, 0xffe1, ord('j'))
+            chord(0xffe3, ord('1'))
+            wait_for(lambda: focused_window() == selected, 'numbered tab shortcut failed')
+            left, top, width, _, _ = geometry(selected)
+            drag(left + width * 5 // 6, top - 15, 0, 0)
+            wait_for(lambda: focused_window() == fourth, 'click did not select tab')
+            test.XTestFakeButtonEvent(display, 3, True, 0)
+            test.XTestFakeButtonEvent(display, 3, False, 0)
             x.XFlush(display)
-            closed = []
+            wait_for(lambda: visible(fourth) and check_pair(), 'detach broke remaining group')
+            chord(0xffe9, 0xff09)
+            wait_for(lambda: focused_window() in (second, third), 'could not focus remaining tabs')
+            active = focused_window()
+            remaining = third if active == second else second
+            left, top, width, _, _ = geometry(active)
+            test.XTestFakeMotionEvent(display, 0, left + width // 2, top - 15, 0)
+            for button in (5, 4):
+                test.XTestFakeButtonEvent(display, button, True, 0)
+                test.XTestFakeButtonEvent(display, button, False, 0)
+                x.XFlush(display)
+                expected = remaining if button == 5 else active
+                wait_for(lambda: focused_window() == expected, 'scroll did not switch tabs')
+            chord(0xffe3, 0xffe1, ord('w'))
 
-            def close_requested_tab(tabs):
-                for tab in tabs:
-                    event = C.create_string_buffer(192)
-                    if x.XCheckTypedWindowEvent(display, tab, 33, event):
-                        request = C.cast(event, P(ClientMessage)).contents
-                        if request.message_type == message.message_type and request.data[0] == message.data[0]:
-                            closed.append(tab)
-                            x.XDestroyWindow(display, tab)
-                            x.XFlush(display)
-                            return True
-                return False
+            def close_requested():
+                event = C.create_string_buffer(192)
+                if not x.XCheckTypedWindowEvent(display, active, 33, event):
+                    return False
+                request = C.cast(event, P(ClientMessage)).contents
+                return request.data[0] == x.XInternAtom(display, b'WM_DELETE_WINDOW', 0)
 
-            wait_for(lambda: close_requested_tab((second, third)), 'group close did not reach a tab')
-            remaining = third if closed[0] == second else second
-            wait_for(lambda: tab_group() == group and parent_of(remaining) == group,
-                     'closing a tab detached the remaining window')
-            wait_for(lambda: tabs_fit(group, remaining), 'remaining tab stopped filling its group')
-            x.XSendEvent(display, group, 0, 0, C.byref(message))
+            wait_for(close_requested, 'selected tab did not receive close request')
+            x.XDestroyWindow(display, active)
             x.XFlush(display)
-            wait_for(lambda: close_requested_tab((remaining,)), 'last tab did not receive close request')
-            wait_for(lambda: not tab_group(), 'empty tab container did not exit')
-            second, third = window('replacement second'), window('replacement third')
-            wait_for(lambda: all(w in prop(root, '_NET_CLIENT_LIST') for w in (second, third, fourth)),
-                     'replacement windows were not managed')
-            chord(0xffeb, 0xffe1, ord('='))
-            wait_for(tab_group, 'could not create a group for the save-set check')
-            group = tab_group()
-            wait_for(lambda: sum(parent_of(w) == group for w in (second, third, fourth)) == 2,
-                     'save-set test windows were not grouped')
-            x.XKillClient(display, group)
+            wait_for(lambda: focused_window() == remaining and visible(remaining), 'next tab lost focus')
+            assert geometry(remaining)[:3] == (left, top, width)
+            assert prop(remaining, '_NET_FRAME_EXTENTS') == [1, 1, 33, 1]
+            group()
+            wait_for(lambda: not visible(fourth), 'could not group after close')
+            left, top, width, _, _ = geometry(remaining)
+            test.XTestFakeMotionEvent(display, 0, left + 3 * width // 4, top - 15, 0)
+            active = fourth
+            test.XTestFakeButtonEvent(display, 2, True, 0)
+            test.XTestFakeButtonEvent(display, 2, False, 0)
             x.XFlush(display)
-            wait_for(lambda: all(parent_of(w) == root for w in (second, third, fourth)) and not tab_group(),
-                     'windows did not survive the container connection exiting')
+            wait_for(close_requested, 'middle click did not close the background tab')
+            x.XDestroyWindow(display, fourth)
+            x.XFlush(display)
+            wait_for(lambda: prop(root, '_NET_CLIENT_LIST') == [remaining], 'stale tab after close')
+            assert focused_window() == remaining
             assert wm.poll() is None, 'dwm crashed during grouping'
-            print('x11 startup, typing, launcher, alt-tab, logout, tab grouping, close, detach and container recovery: passed')
+            print('x11 startup, typing, launcher, alt-tab, logout, native tabs, restart, close and detach: passed')
     finally:
         if display:
             x.XCloseDisplay(display)
