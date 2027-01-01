@@ -24,6 +24,7 @@ with tempfile.TemporaryDirectory(prefix='dwm-status-') as directory:
     root = Path(directory)
     bindir = root / 'bin'
     bindir.mkdir()
+    (bindir / 'menu-common.sh').symlink_to(project / 'scripts/menu-common.sh')
     mains = root / 'power/AC'
     mains.mkdir(parents=True)
     (mains / 'type').write_text('Mains\n')

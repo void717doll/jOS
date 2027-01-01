@@ -8,17 +8,10 @@ for program in openvpn nmcli dusk-menu; do
 	command -v "$program" >/dev/null 2>&1 || exit 0
 done
 
-notify() {
-	if command -v dunstify >/dev/null 2>&1; then
-		timeout 2 dunstify -a dwm 'openvpn' "$*" || :
-	fi
-}
-
-fail() {
-	printf 'dwm: %s\n' "$*" >&2
-	notify "$*"
-	exit 1
-}
+bindir=${0%/*}
+[[ $bindir != "$0" ]] || bindir=.
+menu_name=openvpn
+. "$bindir/menu-common.sh"
 
 if [ "${1:-}" = --connect ] && [ "$#" -eq 2 ]; then
 	uuid=$2
@@ -61,7 +54,7 @@ if [ "${#labels[@]}" -eq 0 ]; then
 	notify 'no saved openvpn profiles in networkmanager'
 	exit 0
 fi
-choice=$(printf '%s\n' "${labels[@]}" | dusk-menu -i -l 10 -p 'openvpn:') || exit 0
+choice=$(printf '%s\n' "${labels[@]}" | dusk-menu -i -p 'openvpn:') || exit 0
 for i in "${!labels[@]}"; do
 	[ "$choice" = "${labels[i]}" ] || continue
 	if [ "${actions[i]}" = disconnect ]; then
@@ -69,12 +62,7 @@ for i in "${!labels[@]}"; do
 		notify 'vpn disconnected'
 	else
 		# nmcli asks for missing passwords here without a gnome secret agent.
-		for terminal in st stterm xterm; do
-			if command -v "$terminal" >/dev/null 2>&1; then
-				exec "$terminal" -e "$0" --connect "${uuids[i]}"
-			fi
-		done
-		fail 'vpn password prompts need st or xterm'
+		terminal "$0" --connect "${uuids[i]}"
 	fi
 	exit 0
 done

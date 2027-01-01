@@ -294,10 +294,11 @@ esac
 """)
     script(bindir / 'xprop', 'exit 0\n')
     script(bindir / 'dusk-menu', r"""
-if [ "$5" = 2 ]; then
+while [ "$1" != -p ]; do shift; done
+if [ "$2" = confirm ]; then
     cat > "$TRACE.confirm"
     printf '%s\n' "$CONFIRM"
-elif [ "$7" = window ]; then
+elif [ "$2" = window ]; then
     cat > "$TRACE.window-menu"
     printf '%s\n' "$CHOICE"
     exit "${ACTION:-0}"

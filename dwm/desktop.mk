@@ -1,6 +1,10 @@
 PREFIX ?= $(HOME)/.local
 DESTDIR ?=
 
+HELPERS = action audio-notify background battery bluetooth calendar check launcher \
+	media-inhibit mount network notifications session status themes updates \
+	vpn wallpaper weather wifi window-menu
+
 all:
 	$(MAKE) -C ../slock
 	$(MAKE) -C ../st
@@ -10,13 +14,9 @@ install: all
 	$(MAKE) -C ../slock install PREFIX="$(PREFIX)" DESTDIR="$(DESTDIR)"
 	$(MAKE) -C ../st install PREFIX="$(PREFIX)" DESTDIR="$(DESTDIR)"
 	$(MAKE) install PREFIX="$(PREFIX)" DESTDIR="$(DESTDIR)"
-	install -m 644 scripts/dwm_panel.py "$(DESTDIR)$(PREFIX)/bin/"
-	install -m 755 scripts/dwm-action scripts/dwm-audio-notify scripts/dwm-session scripts/dwm-check scripts/dwm-background scripts/dwm-bluetooth scripts/dwm-calendar scripts/dwm-launcher scripts/dwm-notifications scripts/dwm-network scripts/dwm-status scripts/dwm-wallpaper scripts/dwm-weather scripts/dwm-wifi scripts/dwm-vpn scripts/dwm-mount scripts/dwm-window-menu scripts/dwm-media-inhibit "$(DESTDIR)$(PREFIX)/bin/"
+	install -m 644 scripts/dwm_panel.py scripts/menu-common.sh "$(DESTDIR)$(PREFIX)/bin/"
+	install -m 755 $(addprefix scripts/dwm-,$(HELPERS)) scripts/col "$(DESTDIR)$(PREFIX)/bin/"
 	install -m 755 scripts/lock "$(DESTDIR)$(PREFIX)/bin/dwm-lock"
-	install -m 755 scripts/col "$(DESTDIR)$(PREFIX)/bin/col"
-	install -m 755 scripts/dwm-battery "$(DESTDIR)$(PREFIX)/bin/dwm-battery"
-	install -m 755 scripts/dwm-updates "$(DESTDIR)$(PREFIX)/bin/dwm-updates"
-	install -m 755 scripts/dwm-themes "$(DESTDIR)$(PREFIX)/bin/dwm-themes"
 	mkdir -p "$(DESTDIR)$(PREFIX)/share/dwm"
 	install -m 644 dunstrc wallpaper picom.conf "$(DESTDIR)$(PREFIX)/share/dwm/"
 	mkdir -p "$(DESTDIR)$(PREFIX)/share/xsessions"

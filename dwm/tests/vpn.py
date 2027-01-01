@@ -16,6 +16,7 @@ with tempfile.TemporaryDirectory(prefix='dwm-vpn-') as directory:
     root = Path(directory)
     bindir = root / 'bin'
     bindir.mkdir()
+    (bindir / 'menu-common.sh').symlink_to(project / 'scripts/menu-common.sh')
     trace = root / 'trace'
     menu = root / 'menu'
     notice = root / 'notice'

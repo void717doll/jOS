@@ -66,7 +66,7 @@ END {
 pick() {
 	status=0
 	selection=$(printf '%s\n' "$1" | awk -F '\t' -v field="$2" '!seen[$field]++ { print $field }' |
-		dusk-menu -m "$monitor" -i -l 12 -p "$3" -close) || status=$?
+		dusk-menu -m "$monitor" -i -p "$3" -close) || status=$?
 	case $status in
 	0|2) ;;
 	*) exit 0 ;;

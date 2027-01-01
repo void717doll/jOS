@@ -1,28 +1,11 @@
 #!/bin/bash
 set -eu
 export LC_ALL=C
-bindir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
-notify() {
-	if command -v dunstify >/dev/null 2>&1; then
-		timeout 2 dunstify -a dwm 'wifi' "$*" || :
-	fi
-}
-
-fail() {
-	printf 'dwm: %s\n' "$*" >&2
-	notify "$*"
-	exit 1
-}
-
-terminal() {
-	for program in st stterm xterm; do
-		if command -v "$program" >/dev/null 2>&1; then
-			exec "$program" -e "$@"
-		fi
-	done
-	fail 'wifi password prompts need st or xterm'
-}
+bindir=${0%/*}
+[[ $bindir != "$0" ]] || bindir=.
+menu_name=wifi
+. "$bindir/menu-common.sh"
 
 active_profile() {
 	local active
@@ -123,7 +106,7 @@ if [ "$radio" = enabled ]; then
 else
 	radio_action='enable wifi'
 fi
-choice=$(printf '%s\n' "${disconnect[@]}" "${labels[@]}" "${scan_again[@]}" 'saved networks / hidden / advanced' 'vpn' "$radio_action" | dusk-menu -i -l 12 -p "$prompt") || exit 0
+choice=$(printf '%s\n' "${disconnect[@]}" "${labels[@]}" "${scan_again[@]}" 'saved networks / hidden / advanced' 'vpn' "$radio_action" | dusk-menu -i -p "$prompt") || exit 0
 for i in "${!labels[@]}"; do
 	[ "$choice" = "${labels[i]}" ] || continue
 	terminal "$0" --connect "$device" "${ssids[i]}"

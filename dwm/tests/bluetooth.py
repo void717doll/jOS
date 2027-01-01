@@ -18,6 +18,7 @@ with tempfile.TemporaryDirectory(prefix='dwm-bluetooth-') as directory:
     root = Path(directory)
     bindir = root / 'bin'
     bindir.mkdir()
+    (bindir / 'menu-common.sh').symlink_to(project / 'scripts/menu-common.sh')
     helper = bindir / 'dwm-bluetooth'
     radios = root / 'radios'
     switch = root / 'switch'

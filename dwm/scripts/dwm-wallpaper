@@ -81,7 +81,7 @@ choice=$({
 		printf '%s\n' "$randomdir"
 		printf '%s\n' "${wall_labels[@]}"
 	fi
-} | dusk-menu -i -l 12 -p 'wallpaper directory:') || exit 0
+} | dusk-menu -i -p 'wallpaper directory:') || exit 0
 
 undoing=false
 target=
@@ -119,7 +119,7 @@ else
 		[ -n "$selected_directory" ] || exit 0
 		load_files
 		[ "${#files[@]}" -gt 0 ] || exit 0
-		choice=$(printf '%s\n' "$randomfile" "${files[@]}" | dusk-menu -i -l 12 -p 'wallpaper:') || exit 0
+		choice=$(printf '%s\n' "$randomfile" "${files[@]}" | dusk-menu -i -p 'wallpaper:') || exit 0
 		if [ "$choice" = "$randomfile" ]; then
 			candidates=()
 			for path in "${files[@]}"; do

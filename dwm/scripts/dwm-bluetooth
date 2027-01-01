@@ -2,17 +2,10 @@
 set -eu
 export LC_ALL=C
 
-notify() {
-	if command -v dunstify >/dev/null 2>&1; then
-		timeout 2 dunstify -a dwm 'bluetooth' "$*" || :
-	fi
-}
-
-fail() {
-	printf 'dwm: %s\n' "$*" >&2
-	notify "$*"
-	exit 1
-}
+bindir=${0%/*}
+[[ $bindir != "$0" ]] || bindir=.
+menu_name=bluetooth
+. "$bindir/menu-common.sh"
 
 blocked() {
 	local radio
@@ -164,7 +157,7 @@ if is_yes "$controller" Powered; then
 else
 	labels+=('enable bluetooth')
 fi
-choice=$(printf '%s\n' "${labels[@]}" | dusk-menu -i -l 10 -p "$prompt") || exit 0
+choice=$(printf '%s\n' "${labels[@]}" | dusk-menu -i -p "$prompt") || exit 0
 case "$choice" in
 'forget a device') exec "$0" --forget ;;
 'scan for audio devices')

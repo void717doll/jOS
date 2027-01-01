@@ -84,7 +84,7 @@ case "${1:-}" in
 				printf 'no packages to update\n'
 			else
 				cat "$packages"
-			fi | dusk-menu -i -l 12 -p 'packages:' >/dev/null || :
+			fi | dusk-menu -i -p 'packages:' >/dev/null || :
 			;;
 		update) exec st -n dwm-updates -T 'system updates' -e "$0" --install ;;
 		*) exit 0 ;;

@@ -38,7 +38,7 @@ rosé pine|191724 e0def4 524f67 26233a eb6f92 31748f f6c177 9ccfd8 c4a7e7 ebbcba
 EOF
 if [ "$#" -eq 0 ]; then
 	choice=$( { printf 'xresources\n'; cut -d '|' -f 1 "$work/palettes"; } |
-		dusk-menu -i -l 12 -p 'theme') || exit 0
+		dusk-menu -i -p 'theme') || exit 0
 	[ -n "$choice" ] || exit 0
 	if [ "$choice" = xresources ]; then
 		if [ -r "$saved" ] && [ -r "$baseline" ]; then

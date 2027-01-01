@@ -183,7 +183,7 @@ emoji)
 	[ -r "$data" ] || fail 'emoji selection needs unicode-data'
 	command -v xclip >/dev/null 2>&1 || fail 'emoji selection needs xclip'
 	choice=$(awk -F '# ' '/; fully-qualified/ { sub(/ E[0-9.]+ /, " ", $2); print $2 }' "$data" |
-		dusk-menu -i -l 12 -p 'emoji:') || exit 0
+		dusk-menu -i -p 'emoji:') || exit 0
 	[ -n "$choice" ] || exit 0
 	printf '%s' "${choice%% *}" | xclip -selection clipboard
 	;;

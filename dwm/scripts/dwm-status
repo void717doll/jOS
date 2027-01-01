@@ -7,15 +7,6 @@ bindir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 clock_icon=''
 light_icon=''
 
-level_color() {
-	case "$1" in ''|*[!0-9]*) printf 5; return ;; esac
-	if [ "$1" -le 10 ]; then printf 3
-	elif [ "$1" -le 25 ]; then printf 2
-	elif [ "$1" -le 50 ]; then printf 6
-	else printf 4
-	fi
-}
-
 audio() {
 	volume=$(timeout 2 pactl "get-$1-volume" "$2" 2>/dev/null |
 		awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+%$/) { sub(/%$/, "", $i); print $i; exit } }')
@@ -25,9 +16,7 @@ audio() {
 	*) audio_text=${volume:+$volume%}; audio_text=${audio_text:-n/a} ;;
 	esac
 	audio_icon=''
-	if [ "$audio_text" = muted ] || [ "$audio_text" = n/a ]; then
-		audio_icon=''
-	elif [ "$volume" -eq 0 ]; then
+	if [[ $audio_text == muted || $audio_text == n/a || $volume == 0 ]]; then
 		audio_icon=''
 	elif [ "$volume" -lt 50 ]; then
 		audio_icon=''
@@ -54,31 +43,29 @@ read_capacity() {
 }
 
 battery() {
-	local icon_color=
+	local icon_color= battery_color icon value
+	local icons=(    )
 	battery_text=
 	charging=0
 	for device in /sys/class/power_supply/*; do
 		[ -r "$device/type" ] && [ "$(<"$device/type")" = Battery ] || continue
 		[ ! -r "$device/present" ] || [ "$(<"$device/present")" = 1 ] || continue
 		read_capacity "$device" || continue
-		battery_color=$(level_color "$capacity")
-		icon=''
-		if [ "$capacity" -ge 90 ]; then icon=''
-		elif [ "$capacity" -ge 65 ]; then icon=''
-		elif [ "$capacity" -ge 35 ]; then icon=''
-		elif [ "$capacity" -ge 10 ]; then icon=''
-		fi
-		if [ "$capacity" -lt 100 ] && [ "$(<"$device/status")" = Charging ]; then
+		if (( capacity < 100 )) && [[ $(<"$device/status") == Charging ]]; then
 			charging=1
-			case "$(( $(date +%s) / 2 % 5 ))" in
-			0) icon='' ;;
-			1) icon='' ;;
-			2) icon='' ;;
-			3) icon='' ;;
-			4) icon='' ;;
-			esac
+			icon=${icons[$(date +%s) / 2 % 5]}
+		elif (( capacity >= 90 )); then icon=${icons[4]}
+		elif (( capacity >= 65 )); then icon=${icons[3]}
+		elif (( capacity >= 35 )); then icon=${icons[2]}
+		elif (( capacity >= 10 )); then icon=${icons[1]}
+		else icon=${icons[0]}
 		fi
-		if [ "${1:-}" = color ]; then
+		if [[ $1 == color ]]; then
+			if (( capacity <= 10 )); then battery_color=3
+			elif (( capacity <= 25 )); then battery_color=2
+			elif (( capacity <= 50 )); then battery_color=6
+			else battery_color=4
+			fi
 			if [ -z "$icon_color" ]; then
 				icon_color=1
 				if command -v powerprofilesctl >/dev/null 2>&1 &&
@@ -86,7 +73,7 @@ battery() {
 					icon_color=2
 				fi
 			fi
-			value=$(printf "\\00${icon_color}%s \\00${battery_color}%s%%\\001" "$icon" "$capacity")
+			printf -v value "\\00${icon_color}%s \\00${battery_color}%s%%\\001" "$icon" "$capacity"
 		else
 			value="$icon $capacity%"
 		fi
@@ -127,14 +114,14 @@ sample_status() {
 		bell=
 	fi
 	if notifications=$("$bindir/dwm-notifications" --count 2>/dev/null) && [[ $notifications =~ ^[1-9][0-9]*$ ]]; then
-		notification_text=$(printf '   \034%s %s\035' "$bell" "$notifications")
+		printf -v notification_text '   \034%s %s\035' "$bell" "$notifications"
 	elif [[ ${1:-} == color ]]; then
-		notification_text=$(printf '   \034%s\035' "$bell")
+		printf -v notification_text '   \034%s\035' "$bell"
 	fi
 	updates=
 	if count=$("$bindir/dwm-updates" --count 2>/dev/null) && [[ $count =~ ^[1-9][0-9]*$ ]]; then
 		if [ "${1:-}" = color ]; then
-			updates=$(printf '   \036\004\001 %s\037' "$count")
+			printf -v updates '   \036\004\001 %s\037' "$count"
 		else
 			updates="    $count"
 		fi
@@ -147,14 +134,14 @@ sample_status() {
 }
 
 status() {
-	awake=
+	local awake_color awake=
 	if [ -n "${DWM_KEEP_AWAKE:-}" ]; then
 		awake_color='\005'
 		if [ -f "$DWM_KEEP_AWAKE" ]; then
 			awake_color='\011'
 		fi
 		if [ "${1:-}" = color ]; then
-			awake=$(printf '   \013%b\001\014' "$awake_color")
+			printf -v awake '   \013%b\001\014' "$awake_color"
 		else
 			awake="   "
 		fi
@@ -162,7 +149,7 @@ status() {
 	if [ "${1:-}" = color ]; then
 		local clock
 		printf -v clock '%(%I:%M %P)T' -1
-		printf '\017%s\020  \001%s %s\001  \001%s %s\001  %s  %s  \032%s\033%s%s%s  \026%s\027 \n' \
+		printf -v current '\017%s\020  \001%s %s\001  \001%s %s\001  %s  %s  \032%s\033%s%s%s  \026%s\027 ' \
 			"$battery_text" "$audio_icon" "$audio_text" "$light_icon" "$light_text" "$wifi" "$bluetooth" "$weather" \
 			"${notification_text# }" "${updates# }" "${awake# }" "$clock"
 	else
@@ -393,7 +380,8 @@ refresh() {
 	brightness
 	battery color
 	bluetooth=$("$bindir/dwm-bluetooth" --color)
-	xsetroot -name "$(status color)"
+	status color
+	xsetroot -name "$current"
 }
 
 case "${1:-}" in
@@ -484,7 +472,7 @@ case "${1:-}" in
 			bluetooth=$("$bindir/dwm-bluetooth" --color)
 			next_poll=$((SECONDS + 5))
 		fi
-		current=$(status color)
+		status color
 		if [ "$current" != "$previous" ]; then
 			xsetroot -name "$current" || exit 1
 			previous=$current

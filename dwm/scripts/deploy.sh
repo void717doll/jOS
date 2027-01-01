@@ -112,7 +112,7 @@ if [ "$dependencies" = true ]; then
 			libxrender libxcrypt fontconfig freetype2 perl python python-gobject gdk-pixbuf2 xdg-utils bash util-linux systemd udisks2 glib2 dbus \
 			dunst picom redshift xwallpaper xorg-xrandr xorg-xsetroot xorg-xset xorg-xinput xorg-xinit xorg-xauth xorg-xrdb xorg-server \
 			ttf-dejavu networkmanager bluez polkit lxsession iputils libpulse sound-theme-freedesktop brightnessctl copyq xss-lock flameshot \
-			pipewire pipewire-pulse pipewire-alsa wireplumber power-profiles-daemon python-gobject \
+			pipewire pipewire-pulse pipewire-alsa wireplumber power-profiles-daemon \
 			ffmpeg slop xclip wmctrl curl unicode-character-database vim dolphin breeze xdg-desktop-portal-gtk \
 			gimp mpv nextcloud-client gnome-keyring
 		;;
