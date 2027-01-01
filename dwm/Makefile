@@ -6,7 +6,9 @@ include config.mk
 SRC = drw.c dwm.c util.c
 OBJ = ${SRC:.c=.o}
 
-all: dwm dwm-overview dusk-menu
+BIN = dwm dwm-overview dusk-menu
+
+all: ${BIN}
 
 dusk-menu: menu.c panel.c drw.o util.o drw.h util.h appearance.h
 	${CC} ${CFLAGS} -o $@ menu.c drw.o util.o ${LDFLAGS}
@@ -17,9 +19,10 @@ dwm-overview: overview.c drw.o util.o drw.h util.h appearance.h
 .c.o:
 	${CC} -c ${CFLAGS} $<
 
-${OBJ}: config.h config.mk drw.h
+${OBJ}: config.mk util.h
+drw.o dwm.o: drw.h
 
-dwm.o: desktop.c tabs.c taskbar.c appearance.h
+dwm.o: config.h desktop.c tabs.c taskbar.c appearance.h
 
 config.h: config.def.h
 	cp config.def.h $@
@@ -28,10 +31,10 @@ dwm: ${OBJ}
 	${CC} -o $@ ${OBJ} ${LDFLAGS}
 
 clean:
-	rm -f dwm dwm-overview dusk-menu ${OBJ} dwm-${VERSION}.tar.gz
+	rm -f ${BIN} ${OBJ} dwm-${VERSION}.tar.gz
 
-dist: clean
-	mkdir -p dwm-${VERSION}
+dist:
+	mkdir dwm-${VERSION}
 	cp -R LICENSE Makefile config.def.h config.mk \
 	dwm.1 menu.c panel.c overview.c desktop.c tabs.c taskbar.c appearance.h LICENSE.berry drw.h util.h ${SRC} dwm-${VERSION}
 	tar -cf dwm-${VERSION}.tar dwm-${VERSION}
@@ -40,21 +43,22 @@ dist: clean
 
 install: all
 	mkdir -p ${DESTDIR}${PREFIX}/bin
-	cp -f dwm dwm-overview dusk-menu ${DESTDIR}${PREFIX}/bin
-	chmod 755 ${DESTDIR}${PREFIX}/bin/dwm ${DESTDIR}${PREFIX}/bin/dwm-overview ${DESTDIR}${PREFIX}/bin/dusk-menu
+	install -m 755 ${BIN} ${DESTDIR}${PREFIX}/bin/
 	mkdir -p ${DESTDIR}${MANPREFIX}/man1
 	sed "s/VERSION/${VERSION}/g" < dwm.1 > ${DESTDIR}${MANPREFIX}/man1/dwm.1
 	chmod 644 ${DESTDIR}${MANPREFIX}/man1/dwm.1
 
 uninstall:
-	rm -f ${DESTDIR}${PREFIX}/bin/dwm ${DESTDIR}${PREFIX}/bin/dwm-overview ${DESTDIR}${PREFIX}/bin/dusk-menu \
+	rm -f $(addprefix ${DESTDIR}${PREFIX}/bin/,${BIN}) \
 	${DESTDIR}${MANPREFIX}/man1/dwm.1
+
+CHECKFLAGS = ${CFLAGS} -g -fsanitize=address,undefined
 
 check: all
 	$(MAKE) -C ../st check
 	$(MAKE) -C ../slock check
 	@check_binary=$$(mktemp); trap 'rm -f "$$check_binary"' EXIT HUP INT TERM; \
-	${CC} ${CFLAGS} -g -fsanitize=address,undefined -o "$$check_binary" tests/input.c drw.c util.c ${LDFLAGS} \
+	${CC} ${CHECKFLAGS} -o "$$check_binary" tests/input.c drw.c util.c ${LDFLAGS} \
 	-Wl,--wrap=fork,--wrap=XKeycodeToKeysym \
 	-Wl,--wrap=XGetClassHint,--wrap=XSendEvent,--wrap=XGetWMProtocols \
 	-Wl,--wrap=XCopyArea,--wrap=XFlush,--wrap=XConfigureWindow,--wrap=XSync \
@@ -68,7 +72,7 @@ check: all
 	-Wl,--wrap=XGetModifierMapping,--wrap=XUngrabButton,--wrap=XGrabButton \
 	-Wl,--wrap=drw_fontset_getwidth,--wrap=drw_setscheme,--wrap=drw_text,--wrap=drw_rect && "$$check_binary"
 	@check_binary=$$(mktemp); trap 'rm -f "$$check_binary"' EXIT HUP INT TERM; \
-	${CC} ${CFLAGS} -g -fsanitize=address,undefined -o "$$check_binary" tests/systray.c drw.c util.c ${LDFLAGS} \
+	${CC} ${CHECKFLAGS} -o "$$check_binary" tests/systray.c drw.c util.c ${LDFLAGS} \
 	-Wl,--wrap=XGetSelectionOwner,--wrap=XSetSelectionOwner,--wrap=XCreateWindow,--wrap=XGetWindowAttributes \
 	-Wl,--wrap=XGetWindowProperty,--wrap=XSendEvent,--wrap=XChangeProperty,--wrap=XSetWindowBorderWidth \
 	-Wl,--wrap=XSelectInput,--wrap=XAddToSaveSet,--wrap=XRemoveFromSaveSet,--wrap=XReparentWindow \

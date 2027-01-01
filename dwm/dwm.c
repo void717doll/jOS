@@ -909,25 +909,24 @@ configurenotify(XEvent *e)
 	XConfigureEvent *ev = &e->xconfigure;
 	int dirty;
 
-	/* TODO: updategeom handling sucks, needs to be simplified */
-	if (ev->window == root) {
-		endalttab(0);
-		dirty = (sw != ev->width || sh != ev->height);
-		sw = ev->width;
-		sh = ev->height;
-		if (updategeom() || dirty) {
-			drw_resize(drw, sw, bh);
-			updatebars();
-			for (m = mons; m; m = m->next) {
-				for (c = m->clients; c; c = c->next)
-					if (c->isfullscreen)
-						resizeclient(c, m->mx, m->my, m->mw, m->mh);
-				resizebarwin(m);
-			}
-			focus(NULL);
-			arrange(NULL);
-		}
+	if (ev->window != root)
+		return;
+	endalttab(0);
+	dirty = sw != ev->width || sh != ev->height;
+	sw = ev->width;
+	sh = ev->height;
+	if (!updategeom() && !dirty)
+		return;
+	drw_resize(drw, sw, bh);
+	updatebars();
+	for (m = mons; m; m = m->next) {
+		for (c = m->clients; c; c = c->next)
+			if (c->isfullscreen)
+				resizeclient(c, m->mx, m->my, m->mw, m->mh);
+		resizebarwin(m);
 	}
+	focus(NULL);
+	arrange(NULL);
 }
 
 void
@@ -2765,13 +2764,13 @@ setup(int restoring)
 	if (font && *font)
 		fonts[0] = font;
 	loadresources(0);
-	drw = drw_create(dpy, screen, root, sw, sh);
+	bh = titlebarheight;
+	drw = drw_create(dpy, screen, root, sw, bh);
 	const char *countfonts[] = { "monospace:size=9:weight=regular" };
 	countfont = drw_fontset_create(drw, countfonts, LENGTH(countfonts));
 	if (!countfont || !drw_fontset_create(drw, fonts, LENGTH(fonts)))
 		die("no fonts could be loaded.");
 	lrpad = drw->fonts->h;
-	bh = titlebarheight;
 	updategeom();
 	logoutatom = XInternAtom(dpy, "_DWM_LOGOUT", False);
 	XDeleteProperty(dpy, root, logoutatom);
