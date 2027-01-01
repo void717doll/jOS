@@ -11,7 +11,7 @@
 #include "util.h"
 #include "appearance.h"
 
-enum { Icon = 16 };
+enum { Icon = 16, Pad = 6 };
 typedef struct {
 	char *label, *terms, *target;
 	unsigned char *pixels;
@@ -114,7 +114,7 @@ drawicon(unsigned char *rgba, int y)
 			pixel = pixel * 256 + (rgba[j] * alpha + channels[j] * (255 - alpha)) / 255;
 		XPutPixel(icon, i % Icon, i / Icon, pixel);
 	}
-	XPutImage(drw->dpy, drw->drawable, drw->gc, icon, 0, 0, 9, y + (row - Icon) / 2, Icon, Icon);
+	XPutImage(drw->dpy, drw->drawable, drw->gc, icon, 0, 0, Pad, y + (row - Icon) / 2, Icon, Icon);
 }
 
 static void
@@ -127,13 +127,13 @@ draw(void)
 		first = current - lines + 1;
 	drw_setscheme(drw, normal);
 	drw_rect(drw, 0, 0, width, drw->h, 1, 1);
-	drw_text(drw, 0, 0, width - 8, row, 9, *query ? query : prompt, 0);
+	drw_text(drw, 0, 0, width - Pad, row, Pad, *query ? query : prompt, 0);
 	XSetForeground(drw->dpy, drw->gc, normal[ColBorder].pixel);
 	XDrawLine(drw->dpy, drw->drawable, drw->gc, 0, row - 1, width, row - 1);
 	for (i = first; i < MIN(found, first + lines); i++) {
 		y = (1 + i - first) * row;
 		drw_setscheme(drw, i == current ? selected : normal);
-		drw_text(drw, 0, y, width - (closable ? 26 : 0), row, apps ? 34 : 9, matches[i]->label, 0);
+		drw_text(drw, 0, y, width - (closable ? 26 : 0), row, apps ? Icon + 2 * Pad : Pad, matches[i]->label, 0);
 		if (apps)
 			drawicon(matches[i]->pixels, y);
 		if (closable)
@@ -287,9 +287,9 @@ main(int argc, char **argv)
 	drw = drw_create(dpy, screen, RootWindow(dpy, screen), 1, 1);
 	if (!drw_fontset_create(drw, fonts, 1))
 		die("cannot load fonts");
-	row = drw->fonts->h + 8;
+	row = drw->fonts->h + 4;
 	lines = MAX(1, MIN(lines, MIN(count, h / row - 2)));
-	width = MIN(w, 540);
+	width = MIN(w, apps ? 420 : 540);
 	drw_resize(drw, width, (lines + 1) * row);
 	if (palette && sscanf(palette, "%7s %7s %7s %7s %7s", colors[0], colors[1],
 	                      colors[2], colors[3], colors[4]) == 5) {
