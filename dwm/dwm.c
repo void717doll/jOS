@@ -2756,7 +2756,7 @@ setup(int restoring)
 	if (!countfont || !drw_fontset_create(drw, fonts, LENGTH(fonts)))
 		die("no fonts could be loaded.");
 	lrpad = drw->fonts->h;
-	bh = drw->fonts->h + 3;
+	bh = titlebarheight;
 	updategeom();
 	logoutatom = XInternAtom(dpy, "_DWM_LOGOUT", False);
 	XDeleteProperty(dpy, root, logoutatom);
