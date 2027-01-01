@@ -132,7 +132,7 @@ struct Client {
 	int floatx, floaty, floatw, floath, floatvalid, alwaysfloating, ismpv, isark;
 	int titlex, titlew, groupcount;
 	XrmQuark group, appclass;
-	int tabgroup, dialog;
+	int tabgroup, singletab, dialog;
 	char grouplabel[128];
 	const char *barlabel;
 	unsigned int tags;
@@ -1370,6 +1370,8 @@ getatomprop(Client *c, Atom prop)
 	Atom req = XA_ATOM;
 	if (prop == xatom[XembedInfo])
 		req = xatom[XembedInfo];
+	else if (prop == xatom[TabGroup])
+		req = XA_CARDINAL;
 
 	if (XGetWindowProperty(dpy, c->win, prop, 0L, sizeof atom, False, req,
 			       &da, &format, &nitems, &dl, &p) == Success && p) {
@@ -1601,6 +1603,9 @@ manage(Window w, XWindowAttributes *wa, const SavedWindow *saved)
 	}
 	updateclientdesktop(c);
 
+	XSelectInput(dpy, w, FocusChangeMask|PropertyChangeMask|StructureNotifyMask|PointerMotionMask);
+	if (c->tabgroup)
+		c->singletab = getatomprop(c, xatom[TabGroup]) == 1;
 	c->bw = borderpx;
 	createtitlebar(c);
 	c->y -= titleheight(c);
@@ -1629,7 +1634,6 @@ manage(Window w, XWindowAttributes *wa, const SavedWindow *saved)
 	updatewindowtype(c);
 	updatesizehints(c);
 	updatewmhints(c);
-	XSelectInput(dpy, w, FocusChangeMask|PropertyChangeMask|StructureNotifyMask|PointerMotionMask);
 	grabbuttons(c, 0);
 	if (saved) {
 		c->alwaysfloating = saved->alwaysfloating;
@@ -1934,6 +1938,16 @@ propertynotify(XEvent *e)
 	else if (ev->atom == XA_WM_CLASS && (c = wintoclient(ev->window))) {
 		refreshclass(c);
 		drawbar(c->mon);
+	} else if (ev->atom == xatom[TabGroup] && (c = wintoclient(ev->window)) && c->tabgroup) {
+		int single = getatomprop(c, xatom[TabGroup]) == 1;
+		if (single != c->singletab) {
+			c->singletab = single;
+			if (single && !c->titlebar)
+				createtitlebar(c);
+			c->paintedselected = -1;
+			updateframe(c);
+			drawtitlebar(c);
+		}
 	} else if (ev->state == PropertyDelete)
 		return; /* ignore */
 	else if ((c = wintoclient(ev->window))) {

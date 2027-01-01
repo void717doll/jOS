@@ -302,6 +302,28 @@ clientmessage(const XEvent *e)
 	}
 }
 
+static int
+barheight(void)
+{
+	return (groupmode && nclients == 1) || wh <= dc.h ? 0 : dc.h;
+}
+
+static void
+updategroup(void)
+{
+	unsigned long count = nclients;
+
+	if (!groupmode || !nclients)
+		return;
+	XChangeProperty(dpy, win, wmatom[WMGroup], XA_CARDINAL, 32,
+	                PropModeReplace, (unsigned char *)&count, 1);
+	if (bh != barheight()) {
+		bh = barheight();
+		for (int i = 0; i < nclients; i++)
+			resize(i, ww, wh - bh);
+	}
+}
+
 void
 configurenotify(const XEvent *e)
 {
@@ -314,7 +336,7 @@ configurenotify(const XEvent *e)
 		dc.drawable = XCreatePixmap(dpy, root, ww, wh,
 		              DefaultDepth(dpy, screen));
 
-		bh = wh > dc.h ? dc.h : 0;
+		bh = barheight();
 		for (int c = 0; c < nclients; c++)
 			resize(c, ww, wh - bh);
 		drawbar();
@@ -862,6 +884,7 @@ manage(Window w)
 			        sizeof(Client *) * (nclients - nextpos - 1));
 
 		clients[nextpos] = c;
+		updategroup();
 		updatetitle(nextpos);
 
 		XLowerWindow(dpy, w);
@@ -1285,6 +1308,7 @@ unmanage(int c)
 		nclients--;
 	}
 
+	updategroup();
 	if (nclients <= 0) {
 		lastsel = sel = -1;
 

@@ -3,6 +3,8 @@
 static int
 titleheight(Client *c)
 {
+	if (c->tabgroup && !c->singletab)
+		return 0;
 	return titles && c->titlebar && !c->isfullscreen ? titlebarheight + 2 * c->bw : 0;
 }
 
@@ -30,7 +32,7 @@ createtitlebar(Client *c)
 		.background_pixel = titlescheme[0][ColBg].pixel
 	};
 
-	if (c->appclass && !strcmp(XrmQuarkToString(c->appclass), "tabbed"))
+	if (!c->singletab && c->appclass && !strcmp(XrmQuarkToString(c->appclass), "tabbed"))
 		return;
 	/* berry keeps a separate decoration window behind the application. */
 	c->titlebar = XCreateWindow(dpy, root, c->x, c->y, MAX(1, c->w), MAX(1, c->h),
@@ -47,7 +49,7 @@ drawtitlebar(Client *c)
 	GC gc;
 
 	selected = c->mon == selmon && c == selmon->sel;
-	if (c->tabgroup) {
+	if (c->tabgroup && !c->singletab) {
 		if (c->paintedselected != selected) {
 			sendevent(c->win, xatom[TabGroup], NoEventMask, 2,
 				titlescheme[selected][ColBg].pixel, titlescheme[0][ColBg].pixel, 0, 0);
@@ -89,7 +91,7 @@ updatetitlebar(Client *c)
 
 	if (!c->titlebar)
 		return;
-	if (!titles || !ISVISIBLE(c) || c->isfullscreen) {
+	if (!titleheight(c) || !ISVISIBLE(c)) {
 		if (c->titlemapped)
 			XUnmapWindow(dpy, c->titlebar);
 		c->titlemapped = 0;
@@ -106,23 +108,25 @@ updatetitlebar(Client *c)
 }
 
 static void
+updateframe(Client *c)
+{
+	c->h = MAX(c->h, titleheight(c) + 1);
+	XSetWindowBorder(dpy, c->win,
+		scheme[c == selmon->sel ? SchemeSel : SchemeNorm][ColBorder].pixel);
+	updatehandles(c);
+	XMoveResizeWindow(dpy, c->win, ISVISIBLE(c) ? c->x : -2 * WIDTH(c),
+		c->y + titleheight(c), c->w, MAX(1, c->h - titleheight(c)));
+	configure(c);
+}
+
+static void
 toggletitles(const Arg *arg)
 {
-	Monitor *m;
-	Client *c;
-
 	titles = !titles;
 	savelayout();
-	for (m = mons; m; m = m->next)
-		for (c = m->clients; c; c = c->next) {
-			c->h = MAX(c->h, titleheight(c) + 1);
-			XSetWindowBorder(dpy, c->win,
-				scheme[c == selmon->sel ? SchemeSel : SchemeNorm][ColBorder].pixel);
-			updatehandles(c);
-			XMoveResizeWindow(dpy, c->win, ISVISIBLE(c) ? c->x : -2 * WIDTH(c),
-				c->y + titleheight(c), c->w, MAX(1, c->h - titleheight(c)));
-			configure(c);
-		}
+	for (Monitor *m = mons; m; m = m->next)
+		for (Client *c = m->clients; c; c = c->next)
+			updateframe(c);
 }
 
 static Client *
