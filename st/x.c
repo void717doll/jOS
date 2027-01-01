@@ -1147,7 +1147,7 @@ xinit(int cols, int rows)
 	XGCValues gcvalues;
 	Cursor cursor;
 	Window parent;
-	pid_t thispid = getpid();
+	unsigned long thispid = getpid();
 	XColor xmousefg, xmousebg;
 	XWindowAttributes attr;
 	XVisualInfo vis;

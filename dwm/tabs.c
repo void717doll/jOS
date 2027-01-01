@@ -60,7 +60,7 @@ grabtabkeys(Client *c)
 	unsigned int locks[] = {0, LockMask, numlockmask, numlockmask|LockMask};
 
 	XUngrabKey(dpy, AnyKey, AnyModifier, c->win);
-	if (!c->tabs)
+	if (!HASTABS(c))
 		return;
 	for (size_t i = 0; i < LENGTH(tabkeys); i++) {
 		KeyCode code = XKeysymToKeycode(dpy, tabkeys[i].key);
@@ -166,6 +166,39 @@ removetab(Client *c, int destroyed)
 	}
 }
 
+static Client *
+swallowingterminal(Client *c)
+{
+#ifdef __linux__
+	Client *term = c->mon->sel;
+	XrmQuark st = XrmStringToQuark("St");
+
+	if (!term || term->appclass != st || term->tabs || term->isfullscreen ||
+	    !ISVISIBLE(term) || c->appclass == st || c->dialog || c->scratch || c->isfullscreen)
+		return NULL;
+
+	unsigned long parent = getatomprop(term, netwmpid);
+	unsigned long pid = getatomprop(c, netwmpid);
+	if (parent <= 1 || pid == parent)
+		return NULL;
+	for (int depth = 0; pid > 1 && depth < 64; depth++) {
+		char path[64], line[256];
+		snprintf(path, sizeof path, "/proc/%lu/status", pid);
+		FILE *file = fopen(path, "r");
+		if (!file)
+			break;
+		pid = 0;
+		while (fgets(line, sizeof line, file))
+			if (sscanf(line, "PPid: %lu", &pid) == 1)
+				break;
+		fclose(file);
+		if (pid == parent)
+			return term;
+	}
+#endif
+	return NULL;
+}
+
 static void
 jointab(Client *target, Client *c, int activate)
 {
@@ -188,14 +221,14 @@ static void
 grouptabs(const Arg *arg)
 {
 	Client *c = selmon->sel, *other;
-	if (!c || c->isfullscreen || c->dialog || c->scratch)
+	if (!c || c->isfullscreen || c->dialog || c->scratch || SWALLOWED(c))
 		return;
 	other = c;
 	do {
 		other = other->next ? other->next : selmon->clients;
 		if (other == c)
 			return;
-	} while (!ISVISIBLE(other) || other->isfullscreen || other->dialog || other->scratch ||
+	} while (!ISVISIBLE(other) || other->isfullscreen || other->dialog || other->scratch || SWALLOWED(other) ||
 	         (c->tabs && other->tabs) ||
 	         (!c->isfloating && selmon->lt[selmon->sellt]->arrange && other->isfloating));
 
@@ -248,7 +281,7 @@ droptab(Client *c, int x, int y)
 {
 	Monitor *m = c->mon;
 
-	if (c->dialog || c->scratch)
+	if (c->dialog || c->scratch || SWALLOWED(c))
 		return 0;
 	for (Client *target = m->stack; target; target = target->snext) {
 		if (!ISVISIBLE(target) || (target == c && !c->tabs))
@@ -256,7 +289,7 @@ droptab(Client *c, int x, int y)
 		int dx = x - target->x - target->bw;
 		if (dx < 0 || dx >= target->w || y < target->y || y >= target->y + HEIGHT(target))
 			continue;
-		if (!target->titlemapped || target->dialog || target->scratch || y >= target->y + titleheight(target))
+		if (!target->titlemapped || target->dialog || target->scratch || SWALLOWED(target) || y >= target->y + titleheight(target))
 			break;
 		if (target == c) {
 			movetab(c, tabindexat(c, dx));
@@ -344,7 +377,9 @@ savetabs(FILE *file)
 			Tabs *t = c->tabs;
 			if (!t || c != activetab(t))
 				continue;
-			if (fwrite(&t->count, sizeof t->count, 1, file) != 1 ||
+			/* a negative pair keeps app shortcuts intact across restart. */
+			int count = t->swallowed ? -2 : t->count;
+			if (fwrite(&count, sizeof count, 1, file) != 1 ||
 			    fwrite(&c->win, sizeof c->win, 1, file) != 1)
 				return 0;
 			for (int i = 0; i < t->count; i++)
@@ -360,9 +395,13 @@ restoretabs(FILE *file)
 	int n;
 	Window active, id;
 
-	while (fread(&n, sizeof n, 1, file) == 1 && n >= 2 && n <= 65535 &&
+	while (fread(&n, sizeof n, 1, file) == 1 && (n == -2 || (n >= 2 && n <= 65535)) &&
 	       fread(&active, sizeof active, 1, file) == 1) {
 		Tabs *t = ecalloc(1, sizeof *t);
+		if (n == -2) {
+			t->swallowed = 1;
+			n = 2;
+		}
 		for (int i = 0; i < n; i++) {
 			if (fread(&id, sizeof id, 1, file) != 1)
 				break;

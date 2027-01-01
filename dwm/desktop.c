@@ -50,7 +50,7 @@ drawtitlebar(Client *c)
 	/* x keeps the installed border pixmap across moves and width changes. */
 	height = MAX(1, c->h - titleheight(c)) + 2 * c->bw;
 	if (c->paintedheight == height && c->paintedselected == selected) {
-		if (c->tabs && c->tabwidth != c->w)
+		if (HASTABS(c) && c->tabwidth != c->w)
 			drawtabs(c, selected);
 		return;
 	}
@@ -72,7 +72,7 @@ drawtitlebar(Client *c)
 	}
 	XSetWindowBackground(dpy, c->titlebar, titlescheme[selected][ColBg].pixel);
 	XClearWindow(dpy, c->titlebar);
-	if (c->tabs)
+	if (HASTABS(c))
 		drawtabs(c, selected);
 }
 
@@ -236,6 +236,8 @@ alttab(const Arg *arg)
 	tabcount = 0;
 	for (m = mons; m; m = m->next) {
 		for (c = m->stack; c; c = c->snext) {
+			if (SWALLOWED(c) && TABHIDDEN(c))
+				continue;
 			if (tabmode != 4 && (m != selmon || !ISTAGVISIBLE(c)))
 				continue;
 			if (tabmode == 2 && (!selected || selected != c->appclass))

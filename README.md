@@ -14,6 +14,7 @@ why dwm? idk. lol.
   cycle, right-click to close them all on that workspace. close one and the
   next dolphin window comes forward.
 - **tabs** — dwm groups windows from different apps in one frame. groups survive a dwm restart.
+- **window swallowing** — on linux, a graphical child with a reported pid takes the focused, ungrouped st window’s place. close it to return to the shell.
 - **titlebars in dwm** — drag floating windows by the titlebar, resize from the
   edges, or hide the titlebars. switch between cherry tiling and berry floating.
 - **focus and restart** — keep typing when a new window opens. restart dwm

@@ -57,6 +57,8 @@
 #define INTERSECT(x,y,w,h,m)    (MAX(0, MIN((x)+(w),(m)->wx+(m)->ww) - MAX((x),(m)->wx)) \
 				 * MAX(0, MIN((y)+(h),(m)->wy+(m)->wh) - MAX((y),(m)->wy)))
 #define ISTAGVISIBLE(C)         ((C)->tags & (C)->mon->tagset[(C)->mon->seltags])
+#define SWALLOWED(C)            ((C)->tabs && (C)->tabs->swallowed)
+#define HASTABS(C)              ((C)->tabs && !(C)->tabs->swallowed)
 #define TABHIDDEN(C)            ((C)->tabs && activetab((C)->tabs) != (C))
 #define ISVISIBLE(C)            (!TABHIDDEN(C) && ISTAGVISIBLE(C) && !(C)->ishidden && !(C)->mon->showdesktop)
 #define MOUSEMASK               (BUTTONMASK|PointerMotionMask)
@@ -120,7 +122,7 @@ typedef struct Monitor Monitor;
 typedef struct Client Client;
 typedef struct {
 	Client **items;
-	int count, selected;
+	int count, selected, swallowed;
 } Tabs;
 
 struct Client {
@@ -405,7 +407,7 @@ static void (*handler[LASTEvent]) (XEvent *) = {
 	[ReparentNotify] = reparentnotify,
 	[UnmapNotify] = unmapnotify
 };
-static Atom wmatom[WMLast], netatom[NetLast], xatom[XLast], logoutatom, hotcorneratom, netwmdesktop;
+static Atom wmatom[WMLast], netatom[NetLast], xatom[XLast], logoutatom, hotcorneratom, netwmdesktop, netwmpid;
 static int running = 1;
 static char *program;
 static int inputopcode;
@@ -632,7 +634,7 @@ buttonpress(XEvent *e)
 		return;
 	}
 	if ((c = titleclient(ev->window))) {
-		if (c->tabs && tabclick(c, ev))
+		if (HASTABS(c) && tabclick(c, ev))
 			return;
 		focus(c);
 		restack(c->mon);
@@ -1172,7 +1174,7 @@ drawbar(Monitor *m)
 		occ |= c->tags;
 		if (c->isurgent)
 			urg |= c->tags;
-		if (!ISTAGVISIBLE(c))
+		if (!ISTAGVISIBLE(c) || (SWALLOWED(c) && TABHIDDEN(c)))
 			continue;
 		leader = c;
 		if (c->group) {
@@ -1394,7 +1396,7 @@ getatomprop(Client *c, Atom prop)
 	Atom da, atom = None;
 
 	/* xembed stores version and flags; callers need the flags. */
-	Atom req = XA_ATOM;
+	Atom req = prop == netwmpid ? XA_CARDINAL : XA_ATOM;
 	if (prop == xatom[XembedInfo])
 		req = xatom[XembedInfo];
 
@@ -1568,7 +1570,7 @@ keypress(XEvent *e)
 		}
 		return;
 	}
-	if (selmon->sel && selmon->sel->tabs && tabkey(selmon->sel, keysym, CLEANMASK(ev->state)))
+	if (selmon->sel && HASTABS(selmon->sel) && tabkey(selmon->sel, keysym, CLEANMASK(ev->state)))
 		return;
 	for (i = 0; i < LENGTH(keys); i++)
 		if (keysym == keys[i].keysym
@@ -1692,7 +1694,8 @@ manage(Window w, XWindowAttributes *wa, const SavedWindow *saved)
 		c->floatw = c->w; c->floath = c->h;
 		c->floatvalid = 1;
 	}
-	int background = typing() && t != selmon->sel;
+	Client *terminal = swallowingterminal(c);
+	int background = !terminal && typing() && t != selmon->sel;
 	if (!background && (c->isfloating || !c->mon->lt[c->mon->sellt]->arrange))
 		XRaiseWindow(dpy, c->win);
 	if (!background)
@@ -1706,6 +1709,14 @@ manage(Window w, XWindowAttributes *wa, const SavedWindow *saved)
 	XChangeProperty(dpy, root, netatom[NetClientList], XA_WINDOW, 32, PropModeAppend,
 			(unsigned char *) &(c->win), 1);
 	XMoveResizeWindow(dpy, c->win, c->x + 2 * sw, c->y + titleheight(c), c->w, MAX(1, c->h - titleheight(c))); /* some windows require this */
+	if (terminal) {
+		Tabs *pair = ecalloc(1, sizeof *pair);
+		pair->swallowed = 1;
+		addtab(pair, terminal);
+		addtab(pair, c);
+		updateclientdesktop(terminal);
+		selecttab(pair, 1);
+	}
 	setclientstate(c, NormalState);
 	if (background) {
 		seturgent(c, 1);
@@ -1864,7 +1875,7 @@ movemouse(const Arg *arg)
 				ev.xmotion.x = ev.xmotion.x_root;
 				ev.xmotion.y = ev.xmotion.y_root;
 			}
-			if (title && (c->tabs || (!c->isfloating && c->mon->lt[c->mon->sellt]->arrange)))
+			if (title && (HASTABS(c) || (!c->isfloating && c->mon->lt[c->mon->sellt]->arrange)))
 				break;
 			if (ev.type == MotionNotify && (ev.xmotion.time - lasttime) <= (1000 / refreshrate))
 				continue;
@@ -2716,6 +2727,7 @@ setup(int restoring)
 	wmatom[WMState] = XInternAtom(dpy, "WM_STATE", False);
 	wmatom[WMTakeFocus] = XInternAtom(dpy, "WM_TAKE_FOCUS", False);
 	netatom[NetActiveWindow] = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False);
+	netwmpid = XInternAtom(dpy, "_NET_WM_PID", False);
 	netwmdesktop = XInternAtom(dpy, "_NET_WM_DESKTOP", False);
 	netatom[NetSupported] = XInternAtom(dpy, "_NET_SUPPORTED", False);
 	char trayname[64];
@@ -2760,7 +2772,7 @@ setup(int restoring)
 	wmcheckwin = XCreateSimpleWindow(dpy, root, 0, 0, 1, 1, 0, 0, 0);
 	{
 		unsigned long pid = getpid();
-		XChangeProperty(dpy, wmcheckwin, XInternAtom(dpy, "_NET_WM_PID", False), XA_CARDINAL, 32,
+		XChangeProperty(dpy, wmcheckwin, netwmpid, XA_CARDINAL, 32,
 		                PropModeReplace, (unsigned char *)&pid, 1);
 	}
 	XChangeProperty(dpy, wmcheckwin, netatom[NetWMCheck], XA_WINDOW, 32,

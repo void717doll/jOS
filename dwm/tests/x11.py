@@ -204,8 +204,11 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 drag(left, top, dx, dy)
                 key(0xffeb, False)
 
-            def window(name, width=240, height=160, floating=False, app=None, parent=None):
+            def window(name, width=240, height=160, floating=False, app=None, parent=None, pid=None):
                 win = x.XCreateSimpleWindow(display, root, 10, 10, width, height, 0, 0, 0)
+                if pid:
+                    x.XChangeProperty(display, win, x.XInternAtom(display, b'_NET_WM_PID', 0),
+                                      6, 32, 0, (W * 1)(pid), 1)
                 if parent:
                     x.XSetTransientForHint(display, win, parent)
                 if floating or app:
@@ -452,6 +455,25 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
             chord(0xffeb, ord('1'))
             launches.unlink()
             terminal.unlink()
+            if os.uname().sysname == 'Linux':
+                term = window('shell', app='St', pid=os.getppid())
+                wait_for(lambda: focused_window() == term, 'terminal focus failed')
+                frame = geometry(term)
+                gui = window('viewer', app='Viewer', pid=os.getpid())
+                wait_for(lambda: geometry(term)[0] < 0 and geometry(gui) == frame,
+                         'child did not replace terminal')
+                restart()
+                wait_for(lambda: focused_window() == gui, 'restart lost graphical child')
+                chord(0xffe3, 0xff09)
+                event = C.create_string_buffer(192)
+                wait_for(lambda: x.XCheckTypedWindowEvent(display, gui, 2, event),
+                         'swallowing intercepted app shortcuts')
+                x.XDestroyWindow(display, gui)
+                x.XFlush(display)
+                wait_for(lambda: focused_window() == term and geometry(term) == frame,
+                         'terminal did not return after child closed')
+                x.XDestroyWindow(display, term)
+                x.XFlush(display)
             first, second = window('first'), window('second')
             wait_for(lambda: len(prop(root, '_NET_CLIENT_LIST')) == 2, 'startup windows were not managed')
             wait_for(lambda: prop(root, '_NET_ACTIVE_WINDOW') == [second], 'startup focus stalled')
