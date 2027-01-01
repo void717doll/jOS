@@ -94,7 +94,7 @@ esac
 ''')
     script(bindir / 'brightnessctl', 'printf "intel_backlight,backlight,300,%s%%,1000\\n" "${LIGHT:-30}"\n')
     script(bindir / 'dunstify', 'printf "%s\\n" "$@" > "$TRACE"\n')
-    script(bindir / 'paplay', 'printf "%s\\n" "$1" >> "$TRACE.sound"\n')
+    script(bindir / 'paplay', '[ ! -e /proc/self/fd/9 ] || exit 1; printf "%s\\n" "$1" >> "$TRACE.sound"\n')
     script(bindir / 'xsetroot', 'printf "%s\\n" "$@" > "$TRACE.bar"\n')
     script(bindir / 'powerprofilesctl', 'printf "%s\\n" "${POWER_PROFILE:-balanced}"\n')
 

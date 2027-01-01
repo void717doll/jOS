@@ -126,7 +126,17 @@ def watch():
         previous = devices()
         active = headphones(previous)
         for event in monitor.stdout:
-            if b' on card #' not in event and b' on server #' not in event:
+            if b' on sink #' in event:
+                # port changes on a wired jack need not change the default sink.
+                if not any(isinstance(key, tuple) for key in previous):
+                    continue
+                route = headphones(previous)
+                if route == active:
+                    continue
+                if active is None:
+                    active = route
+                    continue
+            elif b' on card #' not in event and b' on server #' not in event:
                 continue
             # wireplumber can switch the default just before removing the old card.
             if active is not None and b" on server #" in event:

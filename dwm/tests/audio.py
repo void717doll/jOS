@@ -78,3 +78,12 @@ with patch('subprocess.check_output', side_effect=['alsa', json.dumps(outputs)])
     audio['pick_output']()
     assert run.call_count == 2
     assert run.call_args.args[0] == ['pactl', 'set-sink-port', 'alsa', 'jack']
+
+# switching to an already connected jack must arm pause on disconnect.
+with patch('subprocess.Popen') as monitor, patch('subprocess.run') as run, patch('time.sleep'), \
+        patch.dict(audio['watch'].__globals__, devices=iter([{('card', 'jack'): 'phones'}, {}]).__next__,
+                   headphones=lambda devices: next(routes), notify=lambda *args: None):
+    routes = iter([None, ('card', 'jack'), None])
+    monitor.return_value.stdout = [b"Event 'change' on sink #1", b"Event 'change' on card #1"]
+    audio['watch']()
+    assert run.call_count == 1 and run.call_args.args[0][-1] == 'pause-playing'

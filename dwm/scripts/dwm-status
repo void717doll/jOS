@@ -202,7 +202,7 @@ power_sound() {
 		sound=/usr/share/sounds/freedesktop/stereo/power-unplug.oga
 	fi
 	if [ -r "$sound" ] && command -v paplay >/dev/null 2>&1; then
-		paplay "$sound" >/dev/null 2>&1 &
+		timeout 3 paplay "$sound" 9>&- >/dev/null 2>&1 &
 	fi
 }
 
@@ -494,7 +494,11 @@ case "${1:-}" in
 		(( charging && delay > 2 )) && delay=2
 		(( delay > 0 )) || { event=; continue; }
 		if IFS= read -r -t "$delay" -u 3 event; then
-			while IFS= read -r -t 0.05 -u 3 more; do event+=" $more"; done
+			# bound each batch so continuous input cannot starve the bar.
+			for ((i = 0; i < 16; i++)); do
+				IFS= read -r -t 0.01 -u 3 more || break
+				event+=" $more"
+			done
 		fi
 	done
 	;;
