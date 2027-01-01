@@ -172,7 +172,7 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 _, _, width, height, _ = geometry(group)
                 for tab in tabs:
                     left, top, tw, th, border = geometry(tab)
-                    if (top == 0) != (len(tabs) == 1):
+                    if top <= 0:
                         return False
                     if left != 0 or tw != width or top + th != height or border != 0:
                         return False

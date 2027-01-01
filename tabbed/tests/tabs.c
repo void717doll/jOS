@@ -3,7 +3,7 @@
 #undef main
 #include <assert.h>
 
-static int painted;
+static int painted, labels;
 static int hoverpainted;
 static unsigned long background;
 
@@ -31,7 +31,7 @@ XftDraw *__wrap_XftDrawCreate(Display *display, Drawable target, Visual *visual,
 	return (XftDraw *)&dc;
 }
 void __wrap_XftDrawStringUtf8(XftDraw *draw, const XftColor *color, XftFont *font,
-                            int x, int y, const FcChar8 *text, int len) { }
+                            int x, int y, const FcChar8 *text, int len) { labels++; }
 void __wrap_XftDrawDestroy(XftDraw *draw) { }
 
 int
@@ -78,6 +78,15 @@ main(void)
 	drawbar();
 	assert(hoverpainted == 0);
 	groupmode = True;
+	nclients = 1;
+	sel = 0;
+	painted = labels = 0;
+	drawbar();
+	assert(painted == ww && labels == 0 && tabat(10, 4) == 0);
+	nclients = 3;
+	sel = 1;
+	drawbar();
+	assert(labels == 3);
 	hoverpainted = 0;
 	hover(&event);
 	assert(hoverpainted == 200 && tabat(hoverx, hovery) == 0 && sel == 1);

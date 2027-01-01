@@ -296,12 +296,6 @@ clientmessage(const XEvent *e)
 	}
 }
 
-static int
-barheight(void)
-{
-	return (groupmode && nclients < 2) || wh <= dc.h ? 0 : dc.h;
-}
-
 void
 configurenotify(const XEvent *e)
 {
@@ -314,7 +308,7 @@ configurenotify(const XEvent *e)
 		dc.drawable = XCreatePixmap(dpy, root, ww, wh,
 		              DefaultDepth(dpy, screen));
 
-		bh = barheight();
+		bh = wh > dc.h ? dc.h : 0;
 		for (int c = 0; c < nclients; c++)
 			resize(c, ww, wh - bh);
 		drawbar();
@@ -425,7 +419,7 @@ drawbar(void)
 		}
 		if (groupmode && hovery >= 0 && hovery < bh && hoverx >= dc.x && hoverx < dc.x + dc.w)
 			col = dc.hover;
-		drawtext(clients[c]->name, col);
+		drawtext(groupmode && nclients == 1 ? NULL : clients[c]->name, col);
 		dc.x += dc.w;
 		clients[c]->tabx = dc.x;
 	}
@@ -842,11 +836,6 @@ manage(Window w)
 		c->win = w;
 
 		nclients++;
-		if (bh != barheight()) {
-			bh = barheight();
-			for (i = 0; i < nclients - 1; i++)
-				resize(i, ww, wh - bh);
-		}
 		clients = erealloc(clients, sizeof(Client *) * nclients);
 
 		if(npisrelative) {
@@ -1290,7 +1279,6 @@ unmanage(int c)
 		nclients--;
 	}
 
-	bh = barheight();
 	if (nclients <= 0) {
 		lastsel = sel = -1;
 
