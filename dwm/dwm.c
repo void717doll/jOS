@@ -21,6 +21,8 @@
  * To understand everything else, start reading main().
  */
 #include <errno.h>
+#include <poll.h>
+#include <X11/extensions/Xrender.h>
 #include <fcntl.h>
 #include <locale.h>
 #include <limits.h>
@@ -139,6 +141,7 @@ struct Client {
 	int savedx, savedy, savedw, savedh;
 	int floatx, floaty, floatw, floath, floatvalid, alwaysfloating, ismpv, isark, scratch;
 	int titlex, titlew, groupcount;
+	Picture icon;
 	XrmQuark group, appclass;
 	Tabs *tabs;
 	int tabwidth, dialog;
@@ -432,6 +435,7 @@ static Window root, wmcheckwin;
 /* configuration, allows nested code to access above variables */
 #include "config.h"
 #include "desktop.c"
+#include "taskbar.c"
 
 /* compile-time check if all tags fit into an unsigned int bit array. */
 struct NumTags { char limitexceeded[LENGTH(tags) > 31 ? -1 : 1]; };
@@ -654,12 +658,12 @@ buttonpress(XEvent *e)
 			- (selmon == systraytomon(NULL) ? (int)getsystraywidth() : 0);
 		i = x = 0;
 		do
-			x += TEXTW(tags[i]);
+			x += tagwidth(i);
 		while (ev->x >= x && ++i < LENGTH(tags));
 		if (i < LENGTH(tags)) {
 			click = ClkTagBar;
 			arg.ui = 1 << i;
-		} else if (ev->x >= x && ev->x < x + TEXTW(selmon->ltsymbol))
+		} else if (ev->x >= x && ev->x < x + drw_fontset_getwidth(drw, selmon->ltsymbol) + 2 * barpad)
 			click = ClkLtSymbol;
 		else if (ev->x >= statusx) {
 			click = ClkStatusText;
@@ -683,23 +687,21 @@ buttonpress(XEvent *e)
 				click = ClkNotifications;
 		} else {
 			click = ClkWinTitle;
-			for (c = selmon->clients; c; c = c->next)
-				if (c->titlew > 0 && ev->x >= c->titlex && ev->x < c->titlex + c->titlew) {
-					if (c->groupcount > 1) {
-						if (ev->button == Button3) {
-							groupmenu(c);
-							return;
-						}
-						if (ev->button == Button1 && c == selmon->sel)
-							c = nextingroup(c);
+			if ((c = taskat(selmon, ev->x))) {
+				if (c->groupcount > 1) {
+					if (ev->button == Button3) {
+						groupmenu(c);
+						return;
 					}
-					c->ishidden = 0;
-					selmon->showdesktop = 0;
-					setclientstate(c, NormalState);
-					focus(c);
-					arrange(selmon);
-					break;
+					if (ev->button == Button1 && c == selmon->sel)
+						c = nextingroup(c);
 				}
+				c->ishidden = 0;
+				selmon->showdesktop = 0;
+				setclientstate(c, NormalState);
+				focus(c);
+				arrange(selmon);
+			}
 		}
 	} else if ((c = wintoclient(ev->window))) {
 		focus(c);
@@ -1149,11 +1151,9 @@ statusbar(int x, int draw)
 void
 drawbar(Monitor *m)
 {
-	int x, w, tw = 0, mw, ew = 0;
-	int lw = TEXTW(m->ltsymbol);
+	int x, w, tw = 0;
+	int lw = drw_fontset_getwidth(drw, m->ltsymbol) + 2 * barpad;
 	int stw = m == systraytomon(NULL) ? getsystraywidth() : 0;
-	int boxs = drw->fonts->h / 9;
-	int boxw = drw->fonts->h / 6 + 2;
 	unsigned int i, occ = 0, urg = 0, n = 0;
 	Client *c, *leader, *groups[64] = {0};
 
@@ -1200,59 +1200,36 @@ drawbar(Monitor *m)
 		if (!strcmp(label, "St"))
 			label = "st";
 		snprintf(c->grouplabel, sizeof c->grouplabel, "%.110s (%d)", label, c->groupcount);
-		c->barlabel = c->grouplabel;
+		c->barlabel = label;
 	}
 	x = 0;
 	for (i = 0; i < LENGTH(tags); i++) {
-		w = TEXTW(tags[i]);
-		drw_setscheme(drw, scheme[m->tagset[m->seltags] & 1 << i ? SchemeSel : SchemeNorm]);
-		drw_text(drw, x, 0, w, bh, lrpad / 2, tags[i], urg & 1 << i);
-		if (occ & 1 << i)
-			drw_rect(drw, x + boxs, boxs, boxw, boxw,
-				 m == selmon && selmon->sel && selmon->sel->tags & 1 << i,
-				 urg & 1 << i);
+		w = tagwidth(i);
+		int active = m->tagset[m->seltags] & (1 << i);
+		drw_setscheme(drw, scheme[urg & (1 << i) ? SchemeWarn : SchemeNorm]);
+		drw_text(drw, x, 0, w, bh, barpad, tags[i], 0);
+		if (active) {
+			drw_setscheme(drw, scheme[SchemeSel]);
+			drw_rect(drw, x + 2, bh - 2, w - 4, 2, 1, 1);
+		} else if (occ & (1 << i))
+			drw_rect(drw, x + w / 2 - 1, bh - 3, 2, 2, 1, 0);
 		x += w;
 	}
 	drw_setscheme(drw, scheme[SchemeNorm]);
-	drw_text(drw, x, 0, lw, bh, lrpad / 2, m->ltsymbol, 0);
+	drw_text(drw, x, 0, lw, bh, barpad, m->ltsymbol, 0);
 	x += lw;
 
-	if ((w = m->ww - tw - stw - x) > bh) {
-		if (n > 0) {
-			tw = m->sel && m->sel->barlabel ? TEXTW(m->sel->barlabel) + lrpad : 0;
-			mw = m->sel ? ((tw >= w || n == 1) ? 0 : (w - tw) / (n - 1)) : w / n;
-
-			i = 0;
-			for (c = m->clients; c; c = c->next) {
-				if (!c->barlabel || c == m->sel)
-					continue;
-				tw = TEXTW(c->barlabel);
-				if (tw < mw)
-					ew += (mw - tw);
-				else
-					i++;
-			}
-			if (i > 0)
-				mw += ew / i;
-
-			for (c = m->clients; c; c = c->next) {
-				if (!c->barlabel)
-					continue;
-				tw = MAX(0, MIN(w, MIN(m->sel == c ? w : mw, (int)TEXTW(c->barlabel))));
-				c->titlex = x;
-				c->titlew = tw;
-
-				drw_setscheme(drw, scheme[m == selmon && m->sel == c ? SchemeSel : SchemeNorm]);
-				if (tw > lrpad / 2)
-					drw_text(drw, x, 0, tw, bh, lrpad / 2, c->barlabel, c->ishidden);
-				if (c->isfloating && tw > boxs + boxw)
-					drw_rect(drw, x + boxs, boxs, boxw, boxw, c->isfixed, 0);
-				x += tw;
-				w -= tw;
-			}
-		}
+	w = m->ww - tw - stw - x;
+	if (w > 0) {
 		drw_setscheme(drw, scheme[SchemeNorm]);
 		drw_rect(drw, x, 0, w, bh, 1, 1);
+		int width = n ? MIN(8 * bh, w / (int)n) : 0;
+		for (c = m->clients; c && width; c = c->next) {
+			if (!c->barlabel)
+				continue;
+			drawtask(c, x, width);
+			x += width;
+		}
 	}
 	if (systray)
 		resizebarwin(m);
@@ -1614,6 +1591,7 @@ manage(Window w, XWindowAttributes *wa, const SavedWindow *saved)
 	c->h = c->oldh = wa->height;
 	c->oldbw = wa->border_width;
 	c->depth = wa->depth;
+	loadicon(c);
 
 	updatetitle(c);
 	if (saved) {
@@ -1823,6 +1801,8 @@ motionnotify(XEvent *e)
 	int inhotcorner;
 
 	m = recttomon(ev->x_root, ev->y_root, 1, 1);
+	if (m)
+		hoverbar(ev->window == root ? m : wintomon(ev->window), ev);
 	inhotcorner = m && ev->x_root >= m->mx && ev->x_root < m->mx + (int)hotcornersize
 	           && ev->y_root >= m->my && ev->y_root < m->my + (int)hotcornersize;
 	if (!inhotcorner)
@@ -1979,6 +1959,7 @@ propertynotify(XEvent *e)
 		return;
 	}
 	if (ev->window == root && ev->atom == XA_RESOURCE_MANAGER) {
+		hidepreview();
 		loadresources(1);
 		for (size_t i = 0; i < LENGTH(titlescheme); i++) {
 			drw_scm_free(drw, titlescheme[i], 3);
@@ -1989,7 +1970,10 @@ propertynotify(XEvent *e)
 	}
 	if ((ev->window == root) && (ev->atom == XA_WM_NAME))
 		updatestatus();
-	else if (ev->atom == XA_WM_CLASS && (c = wintoclient(ev->window))) {
+	else if (ev->atom == netwmicon && (c = wintoclient(ev->window))) {
+		loadicon(c);
+		drawbar(c->mon);
+	} else if (ev->atom == XA_WM_CLASS && (c = wintoclient(ev->window))) {
 		refreshclass(c);
 		drawbar(c->mon);
 	} else if (ev->state == PropertyDelete)
@@ -2289,7 +2273,17 @@ run(void)
 		/* finish a burst before blocking or dispatching unrelated work. */
 		if (closing && !XPending(dpy))
 			finishcloses();
+		if (hoverdeadline && !XPending(dpy)) {
+			struct pollfd fd = {.fd = ConnectionNumber(dpy), .events = POLLIN};
+			int delay = hoverdeadline - milliseconds();
+			if (delay <= 0 || poll(&fd, 1, delay) == 0) {
+				showpreview();
+				continue;
+			}
+		}
 		XNextEvent(dpy, &ev);
+		if (hoverclient && (ev.type == LeaveNotify || ev.type == ButtonPress || ev.type == KeyPress))
+			hidepreview();
 		/* only the event type matters. never fetch key data. */
 		if (ev.type == GenericEvent && ev.xcookie.extension == inputopcode) {
 			if (ev.xcookie.evtype == XI_RawKeyPress && selmon->sel) {
@@ -2678,6 +2672,8 @@ loadresources(int reload)
 			value = resourcecolor(titleresources[i][j], reload);
 			if (value)
 				titlecolors[i][j] = value;
+			else if (colors[i][j] != defaultcolors[i][j])
+				titlecolors[i][j] = colors[i][j];
 		}
 	}
 }
@@ -2727,6 +2723,7 @@ setup(int restoring)
 	wmatom[WMState] = XInternAtom(dpy, "WM_STATE", False);
 	wmatom[WMTakeFocus] = XInternAtom(dpy, "WM_TAKE_FOCUS", False);
 	netatom[NetActiveWindow] = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False);
+	netwmicon = XInternAtom(dpy, "_NET_WM_ICON", False);
 	netwmpid = XInternAtom(dpy, "_NET_WM_PID", False);
 	netwmdesktop = XInternAtom(dpy, "_NET_WM_DESKTOP", False);
 	netatom[NetSupported] = XInternAtom(dpy, "_NET_SUPPORTED", False);
@@ -3076,6 +3073,9 @@ unmanage(Client *c, int destroyed)
 
 	if (c->tabs)
 		removetab(c, destroyed);
+	hidepreview();
+	if (c->icon)
+		XRenderFreePicture(dpy, c->icon);
 	dismisspopups(c->win);
 	destroyhandles(c);
 	if (c->titlebar)
@@ -3138,7 +3138,7 @@ updatebars(void)
 	XSetWindowAttributes wa = {
 		.override_redirect = True,
 		.background_pixmap = ParentRelative,
-		.event_mask = ButtonPressMask|ExposureMask
+		.event_mask = ButtonPressMask|ExposureMask|PointerMotionMask|LeaveWindowMask
 	};
 	XSetWindowAttributes cornerattrs = {.override_redirect = True, .event_mask = PointerMotionMask};
 	XClassHint ch = {"dwm", "dwm"};

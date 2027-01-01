@@ -27,7 +27,7 @@ drawtabs(Client *c, int selected)
 		int x = i * c->w / count, w = (i + 1) * c->w / count - x;
 		Client *tab = t->items[first + i];
 		drw_setscheme(drw, titlescheme[tab == c && selected]);
-		drw_text(drw, x, 0, w, titlebarheight, MIN(w / 4, lrpad / 2), tab->name, 0);
+		drw_text(drw, x, 0, w, titlebarheight, MIN(w / 4, 2 * barpad), tab->name, 0);
 		if (tab->isurgent || (tab == c && !selected)) {
 			drw_setscheme(drw, titlescheme[1]);
 			drw_rect(drw, x, titlebarheight - 2, w, 2, 1, 1);

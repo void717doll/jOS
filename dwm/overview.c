@@ -190,21 +190,13 @@ snapshot(Preview *p)
 {
 	int screen = DefaultScreen(dpy);
 	double scale = MAX(1.0, MAX(p->w / 800.0, p->h / 600.0));
-	XTransform transform = {{{XDoubleToFixed(scale), 0, 0},
-	                         {0, XDoubleToFixed(scale), 0},
-	                         {0, 0, XDoubleToFixed(1)}}};
-	XRenderPictureAttributes pa = {.subwindow_mode = IncludeInferiors};
-	Picture source = XRenderCreatePicture(dpy, p->win, p->format, CPSubwindowMode, &pa);
 	p->w = MAX(1, p->w / scale);
 	p->h = MAX(1, p->h / scale);
 	Pixmap pixmap = XCreatePixmap(dpy, root, p->w, p->h, DefaultDepth(dpy, screen));
 	p->source = XRenderCreatePicture(dpy, pixmap,
 	            XRenderFindVisualFormat(dpy, DefaultVisual(dpy, screen)), 0, NULL);
 	XFreePixmap(dpy, pixmap);
-	XRenderSetPictureFilter(dpy, source, FilterBilinear, NULL, 0);
-	XRenderSetPictureTransform(dpy, source, &transform);
-	XRenderComposite(dpy, PictOpSrc, source, None, p->source, 0, 0, 0, 0, 0, 0, p->w, p->h);
-	XRenderFreePicture(dpy, source);
+	drw_snapshot(dpy, p->win, p->format, p->source, 0, 0, p->w, p->h, scale);
 	XRenderSetPictureFilter(dpy, p->source, FilterBilinear, NULL, 0);
 }
 

@@ -1,3 +1,4 @@
+static const int barpad = 5;
 static const unsigned int titlebarheight = 30;
 static const unsigned int gappx     = 6;
 static const char *fonts[]          = { "monospace:size=14", "FontAwesome:size=14", "Material Icons:size=14" };

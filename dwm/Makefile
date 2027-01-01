@@ -9,14 +9,14 @@ OBJ = ${SRC:.c=.o}
 all: dwm dwm-overview
 
 dwm-overview: overview.c drw.o util.o drw.h util.h appearance.h
-	${CC} ${CFLAGS} -o $@ overview.c drw.o util.o ${LDFLAGS} -lXrender
+	${CC} ${CFLAGS} -o $@ overview.c drw.o util.o ${LDFLAGS}
 
 .c.o:
 	${CC} -c ${CFLAGS} $<
 
 ${OBJ}: config.h config.mk drw.h
 
-dwm.o: desktop.c tabs.c appearance.h
+dwm.o: desktop.c tabs.c taskbar.c appearance.h
 
 config.h: config.def.h
 	cp config.def.h $@
@@ -30,7 +30,7 @@ clean:
 dist: clean
 	mkdir -p dwm-${VERSION}
 	cp -R LICENSE Makefile config.def.h config.mk \
-	dwm.1 overview.c desktop.c tabs.c appearance.h LICENSE.berry drw.h util.h ${SRC} dwm-${VERSION}
+	dwm.1 overview.c desktop.c tabs.c taskbar.c appearance.h LICENSE.berry drw.h util.h ${SRC} dwm-${VERSION}
 	tar -cf dwm-${VERSION}.tar dwm-${VERSION}
 	gzip dwm-${VERSION}.tar
 	rm -rf dwm-${VERSION}

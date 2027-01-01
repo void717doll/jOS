@@ -71,14 +71,46 @@ drw_resize(Drw *drw, unsigned int w, unsigned int h)
 
 	drw->w = w;
 	drw->h = h;
+	if (drw->picture) {
+		XRenderFreePicture(drw->dpy, drw->picture);
+		drw->picture = None;
+	}
 	if (drw->drawable)
 		XFreePixmap(drw->dpy, drw->drawable);
 	drw->drawable = XCreatePixmap(drw->dpy, drw->root, w, h, DefaultDepth(drw->dpy, drw->screen));
 }
 
+Picture
+drw_picture(Drw *drw)
+{
+	if (!drw->picture) {
+		Visual *visual = DefaultVisual(drw->dpy, drw->screen);
+		drw->picture = XRenderCreatePicture(drw->dpy, drw->drawable,
+		               XRenderFindVisualFormat(drw->dpy, visual), 0, NULL);
+	}
+	return drw->picture;
+}
+
+void
+drw_snapshot(Display *dpy, Window win, XRenderPictFormat *format, Picture dst,
+             int x, int y, int w, int h, double scale)
+{
+	XTransform transform = {{{XDoubleToFixed(scale), 0, 0},
+	                         {0, XDoubleToFixed(scale), 0},
+	                         {0, 0, XDoubleToFixed(1)}}};
+	XRenderPictureAttributes pa = {.subwindow_mode = IncludeInferiors};
+	Picture src = XRenderCreatePicture(dpy, win, format, CPSubwindowMode, &pa);
+	XRenderSetPictureFilter(dpy, src, FilterBilinear, NULL, 0);
+	XRenderSetPictureTransform(dpy, src, &transform);
+	XRenderComposite(dpy, PictOpSrc, src, None, dst, 0, 0, 0, 0, x, y, w, h);
+	XRenderFreePicture(dpy, src);
+}
+
 void
 drw_free(Drw *drw)
 {
+	if (drw->picture)
+		XRenderFreePicture(drw->dpy, drw->picture);
 	XFreePixmap(drw->dpy, drw->drawable);
 	XFreeGC(drw->dpy, drw->gc);
 	drw_fontset_free(drw->fonts);

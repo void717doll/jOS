@@ -10,9 +10,9 @@ why dwm? idk. lol.
 - **overview** — hit the top-left hot corner, type to search, or click a workspace
   to filter. close windows straight from their previews. thumbnails stay frozen
   while videos keep playing.
-- **taskbar groups** — open 44 dolphin windows and you get one entry. click to
-  cycle, right-click to close them all on that workspace. close one and the
-  next dolphin window comes forward.
+- **taskbar** — the active workspace is underlined. apps share an icon and count
+  per workspace. hover for up to four frozen previews, click to cycle or
+  right-click a group to close all its windows on that workspace.
 - **tabs** — dwm groups windows from different apps in one frame. groups survive a dwm restart.
 - **window swallowing** — on linux, a graphical child with a reported pid takes the focused, ungrouped st window’s place. close it to return to the shell.
 - **titlebars in dwm** — drag floating windows by the titlebar, resize from the

@@ -400,6 +400,17 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 compositor.terminate()
                 compositor.wait(timeout=3)
                 print('frozen previews, inline search and close button: passed')
+            def bar_pixel(px, py):
+                image = x.XGetImage(display, root, px, py, 1, 1, 0xffffffff, 2)
+                color = x.XGetPixel(image, 0, 0)
+                x.XDestroyImage(image)
+                return color
+
+            resource_atom = x.XInternAtom(display, b'RESOURCE_MANAGER', 0)
+            palette = b'dwm.selbackground: #315579\ndwm.background: #232425\n'
+            x.XChangeProperty(display, root, resource_atom, 31, 8, 0, palette, len(palette))
+            wait_for(lambda: bar_pixel(8, 767) == 0x315579, 'active workspace underline ignored theme')
+            assert bar_pixel(8, 764) == 0x232425
             for app in ('dolphin', 'Editor'):
                 chord(0xffeb, ord('2'))
                 remote = window('remote', app=app)
@@ -418,7 +429,27 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 wait_for(lambda: focused_window() == older, 'close skipped the next matching window')
                 newest = window('newest', app=app)
                 wait_for(lambda: focused_window() == newest, 'second matching window missing')
-                test.XTestFakeMotionEvent(display, 0, 420, 757, 0)
+                icon = (W * 3)(1, 1, 0xffed472a)
+                x.XChangeProperty(display, newest, x.XInternAtom(display, b'_NET_WM_ICON', 0),
+                                  6, 32, 0, icon, 3)
+
+                def icon_position():
+                    image = x.XGetImage(display, root, 0, 755, 1024, 1, 0xffffffff, 2)
+                    pos = next((i for i in range(1024) if x.XGetPixel(image, i, 0) == 0xed472a), None)
+                    x.XDestroyImage(image)
+                    return pos
+
+                wait_for(icon_position, 'taskbar icon did not update')
+                pos = icon_position()
+                test.XTestFakeMotionEvent(display, 0, pos, 755, 0)
+                x.XFlush(display)
+                wait_for(lambda: find_window(b'dwm-preview'), 'group hover did not open')
+                assert geometry(find_window(b'dwm-preview'))[2] == 480
+                assert focused_window() == newest
+                test.XTestFakeMotionEvent(display, 0, 8, 755, 0)
+                x.XFlush(display)
+                wait_for(lambda: not find_window(b'dwm-preview'), 'preview stayed over workspace numbers')
+                test.XTestFakeMotionEvent(display, 0, pos, 755, 0)
                 test.XTestFakeButtonEvent(display, 3, True, 0)
                 test.XTestFakeButtonEvent(display, 3, False, 0)
                 x.XFlush(display)
@@ -434,6 +465,7 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 for win in (older, newest, unrelated, remote):
                     x.XDestroyWindow(display, win)
                 x.XFlush(display)
+            x.XChangeProperty(display, root, resource_atom, 31, 8, 0, b'', 0)
             terminal = binpath / 'st'
             terminal.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$LAUNCH_LOG"\n')
             terminal.chmod(0o755)
@@ -759,6 +791,13 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
 
             wait_for(lambda: title_pixel(selected, .25) != title_pixel(selected, .75),
                      'tab strip did not highlight the active window')
+            x.XChangeProperty(display, root, resource_atom, 31, 8, 0, palette, len(palette))
+            wait_for(lambda: title_pixel(selected, .25) == 0x315579, 'tab did not inherit bar palette')
+            custom = palette + b'dwm.seltitlebackground: #617283\n'
+            x.XChangeProperty(display, root, resource_atom, 31, 8, 0, custom, len(custom))
+            wait_for(lambda: title_pixel(selected, .25) == 0x617283, 'tab theme override failed')
+            assert bar_pixel(8, 767) == 0x315579
+            x.XChangeProperty(display, root, resource_atom, 31, 8, 0, b'', 0)
             chord(0xffeb, 0xffe1, 0xff53)
             wait_for(lambda: focused_window() == other, 'next tab did not get focus')
             assert geometry(other) == frame and not visible(selected)

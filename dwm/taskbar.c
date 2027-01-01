@@ -1,0 +1,199 @@
+static Atom netwmicon;
+static Window hoverclient, previewwin;
+static long long hoverdeadline;
+
+static int
+tagwidth(int i)
+{
+	return drw_fontset_getwidth(drw, tags[i]) + 2 * barpad;
+}
+
+static Client *
+taskat(Monitor *m, int x)
+{
+	for (Client *c = m->clients; c; c = c->next)
+		if (x >= c->titlex && x < c->titlex + c->titlew)
+			return c;
+	return NULL;
+}
+
+/* xlib returns one long per argb pixel, even on 64-bit systems. */
+static void
+loadicon(Client *c)
+{
+	Atom type;
+	int format, size = MAX(1, bh - 2 * barpad);
+	unsigned long n, left, *best = NULL;
+	unsigned char *data = NULL;
+
+	if (c->icon)
+		XRenderFreePicture(dpy, c->icon);
+	c->icon = None;
+	if (XGetWindowProperty(dpy, c->win, netwmicon, 0, 1024 * 1024, False,
+	                       XA_CARDINAL, &type, &format, &n, &left, &data) != Success)
+		return;
+	if (format == 32 && type == XA_CARDINAL) {
+		unsigned long *p = (unsigned long *)data;
+		while (n >= 2) {
+			unsigned long w = p[0], h = p[1];
+			if (!w || !h || w > (n - 2) / h)
+				break;
+			if (!best || (best[0] < size ? w > best[0] : w >= size && w < best[0]))
+				best = p;
+			p += 2 + w * h;
+			n -= 2 + w * h;
+		}
+	}
+	if (best) {
+		Pixmap pix = XCreatePixmap(dpy, root, size, size, 32);
+		GC gc = XCreateGC(dpy, pix, 0, NULL);
+		XImage *image = XCreateImage(dpy, DefaultVisual(dpy, screen), 32, ZPixmap,
+		                            0, NULL, size, size, 32, 0);
+		image->data = ecalloc(size, image->bytes_per_line);
+		for (int y = 0; y < size; y++)
+			for (int x = 0; x < size; x++) {
+				unsigned long pixel = best[2 + y * best[1] / size * best[0] + x * best[0] / size];
+				unsigned int a = (pixel >> 24) & 255;
+				unsigned int color = a << 24;
+				for (int shift = 0; shift <= 16; shift += 8)
+					color |= ((pixel >> shift & 255) * a / 255) << shift;
+				XPutPixel(image, x, y, color);
+			}
+		XPutImage(dpy, pix, gc, image, 0, 0, 0, 0, size, size);
+		c->icon = XRenderCreatePicture(dpy, pix, XRenderFindStandardFormat(dpy, PictStandardARGB32), 0, NULL);
+		XDestroyImage(image);
+		XFreeGC(dpy, gc);
+		XFreePixmap(dpy, pix);
+	}
+	XFree(data);
+}
+
+static void
+drawtask(Client *c, int x, int w)
+{
+	int size = MAX(1, bh - 2 * barpad);
+	int selected = c->mon == selmon && c == selmon->sel;
+	char count[16];
+	int end = x + w;
+
+	c->titlex = x;
+	c->titlew = w;
+	drw_setscheme(drw, scheme[selected ? SchemeSel : SchemeNorm]);
+	drw_rect(drw, x, 0, w, bh, 1, 1);
+	if (w < bh) {
+		if (w >= size && c->icon)
+			XRenderComposite(dpy, PictOpOver, c->icon, None, drw_picture(drw),
+			                 0, 0, 0, 0, x + (w - size) / 2, barpad, size, size);
+		else if (w > 4)
+			drw_rect(drw, x + w / 2 - 1, bh / 2 - 1, 2, 2, 1, 0);
+		return;
+	}
+	if (c->groupcount > 1) {
+		snprintf(count, sizeof count, "×%d", c->groupcount);
+		int width = drw_fontset_getwidth(drw, count) + 2 * barpad;
+		if (w >= bh + width) {
+			int label = drw_fontset_getwidth(drw, c->barlabel);
+			end = MIN(end - width, x + bh + label + barpad);
+			drw_text(drw, end, 0, width, bh, barpad, count, 0);
+		}
+	}
+	if (c->icon) {
+		XRenderComposite(dpy, PictOpOver, c->icon, None, drw_picture(drw), 0, 0, 0, 0,
+		                 x + barpad, barpad, size, size);
+	} else {
+		const char *name = c->appclass ? XrmQuarkToString(c->appclass) : "";
+		const char *symbol = "";
+		if (c->scratch || !strcmp(name, "St"))
+			symbol = "";
+		else if (c->group == XrmStringToQuark("dolphin"))
+			symbol = "";
+		else if (c->ismpv)
+			symbol = "";
+		drw_text(drw, x, 0, bh, bh, MAX(0, (bh - (int)drw_fontset_getwidth(drw, symbol)) / 2), symbol, 0);
+	}
+	if (end - x > bh + barpad)
+		drw_text(drw, x + bh, 0, end - x - bh - barpad, bh, 0, c->barlabel, 0);
+	if (c->ishidden)
+		drw_rect(drw, x + barpad, bh - 2, size, 1, 1, 0);
+}
+
+static void
+hidepreview(void)
+{
+	if (previewwin)
+		XDestroyWindow(dpy, previewwin);
+	previewwin = hoverclient = None;
+	hoverdeadline = 0;
+}
+
+static long long
+milliseconds(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return now.tv_sec * 1000LL + now.tv_nsec / 1000000;
+}
+
+static void
+hoverbar(Monitor *m, XMotionEvent *ev)
+{
+	Client *c = ev->window == m->barwin ? taskat(m, ev->x) : NULL;
+	if (c && hoverclient == c->win)
+		return;
+	hidepreview();
+	if (c && !(ev->state & (Button1Mask|Button2Mask|Button3Mask))) {
+		hoverclient = c->win;
+		hoverdeadline = milliseconds() + 250;
+	}
+}
+
+static void
+showpreview(void)
+{
+	Client *c = wintoclient(hoverclient);
+	hoverdeadline = 0;
+	if (!c || !c->titlew || !c->mon->showbar) {
+		hidepreview();
+		return;
+	}
+	Monitor *m = c->mon;
+	int count = MIN(c->groupcount, 4);
+	int cell = MIN(240, (m->ww - 2) / count);
+	if (cell <= 2 * barpad)
+		return;
+	int w = cell * count, h = cell * 9 / 16 + bh + barpad;
+	int x = m->wx + c->titlex + (c->titlew - w) / 2;
+	int y = m->topbar ? m->by + bh + barpad : m->by - h - barpad - 2;
+	x = MAX(m->wx, MIN(x, m->wx + m->ww - w - 2));
+	Drw canvas = *drw;
+	canvas.drawable = XCreatePixmap(dpy, root, w, h, DefaultDepth(dpy, screen));
+	drw_setscheme(&canvas, scheme[SchemeNorm]);
+	drw_rect(&canvas, 0, 0, w, h, 1, 1);
+	Picture dst = XRenderCreatePicture(dpy, canvas.drawable,
+	              XRenderFindVisualFormat(dpy, DefaultVisual(dpy, screen)), 0, NULL);
+
+	/* a client can disappear between querying its visual and capturing it. */
+	XSetErrorHandler(xerrordummy);
+	for (int i = 0; i < count; i++, c = nextingroup(c)) {
+		XWindowAttributes wa;
+		int start = i * cell;
+		drw_text(&canvas, start, h - bh, cell - barpad, bh, barpad, c->name, 0);
+		if (!XGetWindowAttributes(dpy, c->win, &wa) || wa.map_state != IsViewable)
+			continue;
+		double scale = MAX(1.0, MAX((double)wa.width / (cell - 2 * barpad),
+		                           (double)wa.height / (h - bh - barpad)));
+		int pw = MAX(1, wa.width / scale), ph = MAX(1, wa.height / scale);
+		drw_snapshot(dpy, c->win, XRenderFindVisualFormat(dpy, wa.visual), dst,
+		             start + (cell - pw) / 2, (h - bh + barpad - ph) / 2, pw, ph, scale);
+	}
+	XSync(dpy, False);
+	XSetErrorHandler(xerror);
+	XRenderFreePicture(dpy, dst);
+	XSetWindowAttributes attrs = {.override_redirect = True, .background_pixmap = canvas.drawable,
+	                             .border_pixel = scheme[SchemeNorm][ColBorder].pixel};
+	previewwin = XCreateWindow(dpy, root, x, y, w, h, 1, CopyFromParent, InputOutput,
+	                           CopyFromParent, CWOverrideRedirect|CWBackPixmap|CWBorderPixel, &attrs);
+	XFreePixmap(dpy, canvas.drawable);
+	XSetClassHint(dpy, previewwin, &(XClassHint){"dwm-preview", "dwm-preview"});
+	XMapRaised(dpy, previewwin);
+}

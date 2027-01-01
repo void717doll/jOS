@@ -467,7 +467,7 @@ main(void)
 			assert(launches == before + 10);
 			drw = &drawing;
 			click.xbutton.button = Button1;
-			click.xbutton.x = TEXTW(tags[0]) * LENGTH(tags) + 1;
+			click.xbutton.x = tagwidth(0) * LENGTH(tags) + 1;
 			buttonpress(&click);
 			assert(m.lt[m.sellt] == &layouts[0]);
 			click.xbutton.button = Button3;
