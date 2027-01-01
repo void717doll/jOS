@@ -133,92 +133,89 @@ def show_history(groups, unread):
 
 
 def center(groups):
-    import gi
-    gi.require_version('Gtk', '3.0')
-    gi.require_version('Gdk', '3.0')
-    from gi.repository import Gdk, GLib, Gtk
-    import dwm_theme
+    from dwm_panel import cell, draw, panel
 
-    GLib.set_prgname('dwm-notifications')
-    dwm_theme.apply()
-    window = Gtk.Window(title='notifications')
-    total = sum(map(len, groups.values()))
-    window.set_default_size(600, min(318, max(132, 26 * (len(groups) + total))) if total else 54)
-    window.set_position(Gtk.WindowPosition.CENTER)
-    panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-    window.add(panel)
-    status = Gtk.Label(xalign=0, wrap=True, margin=8, no_show_all=True)
-    panel.pack_start(status, False, False, 0)
-    scroll = Gtk.ScrolledWindow(vexpand=True)
-    scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-    panel.add(scroll)
-    history = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-    scroll.add(history)
-
-    def update_count():
-        status.set_text('no notifications')
-        status.set_visible(total == 0)
-
-    def action(button, command, item, row):
-        nonlocal total
-        if command == 'copy':
-            clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
-            clipboard.set_text(clean(item['summary'] + '\n' + item['body']).strip(), -1)
-            clipboard.store()
-            return
-        try:
-            subprocess.run(['dunstctl', command, str(item['id'])], check=True, timeout=2)
-        except (OSError, subprocess.SubprocessError):
-            status.set_text('could not update notification history')
-            status.show()
-            return
-        group = row.get_parent()
-        group.remove(row)
-        heading = group.get_parent()
-        count = len(group.get_children())
-        if count:
-            heading.set_label(f"{clean(item['app'])} ({count})")
-        else:
-            history.remove(heading)
-        total -= 1
-        update_count()
+    collapsed = set()
+    expanded = set()
+    offset = 0
+    status = ''
+    with panel('notifications') as window:
+        save_read({key(item) for items in groups.values() for item in items})
         refresh_status()
-
-    for app, items in groups.items():
-        heading = Gtk.Expander(label=f'{app} ({len(items)})', expanded=True, label_fill=True)
-        heading.set_name('group')
-        history.pack_start(heading, False, False, 0)
-        group = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        heading.add(group)
-        for item in items:
-            summary = clean(item['summary'])
-            body = clean(item['body'])
-            title = ' '.join((summary or body or app).split())
-            row = Gtk.Expander(margin_start=14, label_fill=True)
-            row.set_label_widget(Gtk.Label(label=title, ellipsize=3, xalign=0, hexpand=True))
-            group.add(row)
-            details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4,
-                              margin_start=25, margin_end=8, margin_bottom=6)
-            row.add(details)
-            if body:
-                details.add(Gtk.Label(label=body, xalign=0, wrap=True, wrap_mode=2,
-                                      max_width_chars=46, selectable=True))
-            buttons = Gtk.Box(spacing=6)
-            details.add(buttons)
-            for label, command in [('copy', 'copy'), ('show again', 'history-pop'), ('dismiss', 'history-rm')]:
-                if command != 'copy' and not str(item['id']).isdigit():
+        while True:
+            rows = []
+            actions = {}
+            for index, (app, items) in enumerate(groups.items()):
+                toggle = f'group {index}'
+                actions[toggle] = app
+                arrow = '›' if app in collapsed else '⌄'
+                rows.append([cell(f'{arrow} {app} ({len(items)})', toggle, True)])
+                if app in collapsed:
                     continue
-                button = Gtk.Button(label=label)
-                button.connect('clicked', action, command, item, row)
-                buttons.add(button)
+                for item in items:
+                    summary = clean(item['summary'])
+                    body = clean(item['body'])
+                    title = ' '.join((summary or body or app).split())
+                    ident = id(item)
+                    toggle = f'item {ident}'
+                    actions[toggle] = item
+                    opened = ident in expanded
+                    rows.append([cell(('  ⌄ ' if opened else '  › ') + title, toggle)])
+                    if not opened:
+                        continue
+                    buttons = []
+                    for label, command in [('copy', 'copy'), ('show again', 'history-pop'), ('dismiss', 'history-rm')]:
+                        if command != 'copy' and not str(item['id']).isdigit():
+                            continue
+                        action = f'{command} {ident}'
+                        actions[action] = item
+                        buttons.append(cell(label, action, True))
+                    rows.append(buttons)
+                    for line in textwrap.wrap(body, width=33):
+                        rows.append([cell('  ' + line, toggle)])
 
-    update_count()
-    window.connect('key-press-event', lambda widget, event: widget.destroy() if event.keyval == Gdk.KEY_Escape else False)
-    window.connect('destroy', lambda widget: Gtk.main_quit())
-    window.show_all()
-    save_read({key(item) for items in groups.values() for item in items})
-    refresh_status()
-    Gtk.main()
+            if not rows:
+                rows.append([cell('no notifications')])
+            limit = 8 if status else 9
+            offset = max(0, min(offset, len(rows) - limit))
+            visible = rows[offset:offset + limit]
+            if status:
+                visible.insert(0, [cell(status, highlight=True)])
+            draw(window, visible)
+            action = window.stdout.readline().strip()
+            if not action:
+                return
+            if action in ('Up', 'Down', 'Prior', 'Next'):
+                offset += {'Up': -1, 'Down': 1, 'Prior': -limit, 'Next': limit}[action]
+                continue
+            if action not in actions:
+                continue
+            status = ''
+            command = action.split()[0]
+            item = actions[action]
+            if command == 'group':
+                collapsed.symmetric_difference_update([item])
+                continue
+            if command == 'item':
+                expanded.symmetric_difference_update([id(item)])
+                if id(item) in expanded and visible[-1][0][0] == action:
+                    offset += 1
+                continue
+            try:
+                if command == 'copy':
+                    text = clean(item['summary'] + '\n' + item['body']).strip()
+                    subprocess.run(['xclip', '-selection', 'clipboard'], input=text, text=True,
+                                   check=True, timeout=2)
+                    continue
+                subprocess.run(['dunstctl', command, str(item['id'])], check=True, timeout=2)
+            except (OSError, subprocess.SubprocessError):
+                status = 'notification action failed'
+                continue
+            app = clean(item['app'])
+            groups[app].remove(item)
+            if not groups[app]:
+                del groups[app]
+            refresh_status()
 
 
 try:

@@ -1,4 +1,6 @@
 #define _GNU_SOURCE
+#include <errno.h>
+#include <poll.h>
 #include <locale.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -233,11 +235,14 @@ keypress(XKeyEvent *event, XIC input)
 	}
 }
 
+#include "panel.c"
+
 int
 main(int argc, char **argv)
 {
 	int i, screen, monitor = -1, screens, x = 0, y = 0, w, h, hit;
-	char colors[5][8];
+	char colors[5][8], instance[48];
+	int panel = 0;
 	const char *palette = getenv("DWM_PALETTE");
 	const char *base[] = { colors[0], colors[1], colors[2] };
 	const char *active[] = { colors[3], colors[4], colors[2] };
@@ -254,7 +259,12 @@ main(int argc, char **argv)
 			insensitive = 1;
 		else if (!strcmp(argv[i], "-close"))
 			closable = 1;
-		else if (!strcmp(argv[i], "--apps")) {
+		else if (!strcmp(argv[i], "--panel") && i + 1 < argc) {
+			panel = 1;
+			prompt = argv[++i];
+			snprintf(instance, sizeof instance, "dwm-%s", prompt);
+			hint = (XClassHint){ instance, instance };
+		} else if (!strcmp(argv[i], "--apps")) {
 			apps = insensitive = 1;
 			prompt = "applications";
 			hint = (XClassHint){ "dwm-launcher", "Dwm-launcher" };
@@ -267,7 +277,12 @@ main(int argc, char **argv)
 		else
 			die("usage: dusk-menu [-i] [-close] [-p prompt] [-m monitor] [-l lines]");
 	}
-	readitems();
+	if (panel) {
+		setvbuf(stdin, NULL, _IONBF, 0);
+		if (apps || !(count = readpanel()))
+			return 1;
+	} else
+		readitems();
 	setlocale(LC_CTYPE, "");
 	if (!(dpy = XOpenDisplay(NULL)))
 		die("cannot open display");
@@ -291,6 +306,11 @@ main(int argc, char **argv)
 	lines = MIN(lines, MaxRows);
 	lines = MAX(1, MIN(lines, MIN(count, h / row - 2)));
 	width = MIN(w, 420);
+	if (panel) {
+		lines = count - 1;
+		if (!strcmp(prompt, "weather"))
+			width = MIN(w, 560);
+	}
 	drw_resize(drw, width, (lines + 1) * row);
 	if (palette && sscanf(palette, "%7s %7s %7s %7s %7s", colors[0], colors[1],
 	                      colors[2], colors[3], colors[4]) == 5) {
@@ -314,6 +334,11 @@ main(int argc, char **argv)
 	delete = XInternAtom(dpy, "WM_DELETE_WINDOW", False);
 	XSetWMProtocols(dpy, win, &delete, 1);
 	XSelectInput(dpy, win, ExposureMask | KeyPressMask | ButtonPressMask | PointerMotionMask | FocusChangeMask);
+	if (panel) {
+		XMapRaised(dpy, win);
+		runpanel(delete);
+		return 0;
+	}
 	im = XOpenIM(dpy, NULL, NULL, NULL);
 	if (im)
 		input = XCreateIC(im, XNInputStyle, XIMPreeditNothing | XIMStatusNothing, XNClientWindow, win, NULL);

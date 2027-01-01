@@ -8,7 +8,7 @@ OBJ = ${SRC:.c=.o}
 
 all: dwm dwm-overview dusk-menu
 
-dusk-menu: menu.c drw.o util.o drw.h util.h appearance.h
+dusk-menu: menu.c panel.c drw.o util.o drw.h util.h appearance.h
 	${CC} ${CFLAGS} -o $@ menu.c drw.o util.o ${LDFLAGS}
 
 dwm-overview: overview.c drw.o util.o drw.h util.h appearance.h
@@ -33,7 +33,7 @@ clean:
 dist: clean
 	mkdir -p dwm-${VERSION}
 	cp -R LICENSE Makefile config.def.h config.mk \
-	dwm.1 menu.c overview.c desktop.c tabs.c taskbar.c appearance.h LICENSE.berry drw.h util.h ${SRC} dwm-${VERSION}
+	dwm.1 menu.c panel.c overview.c desktop.c tabs.c taskbar.c appearance.h LICENSE.berry drw.h util.h ${SRC} dwm-${VERSION}
 	tar -cf dwm-${VERSION}.tar dwm-${VERSION}
 	gzip dwm-${VERSION}.tar
 	rm -rf dwm-${VERSION}

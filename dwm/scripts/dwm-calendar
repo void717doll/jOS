@@ -74,76 +74,34 @@ def render_month(year, month):
 
 
 def show_calendar():
-    from dwm_theme import Gdk, Gtk, panel
+    from dwm_panel import cell, draw, panel
 
-    window = panel('calendar')
     month = date.today().replace(day=1)
-    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5, margin=8)
-    window.add(box)
-    navigation = Gtk.Box(spacing=5)
-    box.add(navigation)
-    previous = Gtk.Button(label='‹')
-    heading = Gtk.Button(hexpand=True, tooltip_text='today')
-    following = Gtk.Button(label='›')
-    for button in (previous, heading, following):
-        navigation.add(button)
-    grid = Gtk.Grid(column_homogeneous=True, row_spacing=2)
-    box.add(grid)
-    for col, day in enumerate(('su', 'mo', 'tu', 'we', 'th', 'fr', 'sa')):
-        grid.attach(Gtk.Label(label=day, width_chars=4), col, 0, 1, 1)
-    days = [Gtk.Label() for _ in range(42)]
-    for i, cell in enumerate(days):
-        grid.attach(cell, i % 7, 1 + i // 7, 1, 1)
-    notes = Gtk.Label(xalign=0, wrap=True, max_width_chars=32)
-    box.add(notes)
-
-    def change(offset):
-        nonlocal month
-        today = date.today()
-        if offset < 0:
-            month = (month - timedelta(days=1)).replace(day=1)
-        elif offset > 0:
-            month = (month + timedelta(days=31)).replace(day=1)
-        else:
-            month = today.replace(day=1)
-        heading.set_label(month.strftime('%B %Y').lower())
-        holidays = month_holidays(month.year, month.month)
-        marked = {day.day for day, _, _ in holidays}
-        start = (month.weekday() + 1) % 7
-        length = calendar.monthrange(month.year, month.month)[1]
-        for i, cell in enumerate(days):
-            day = i - start + 1
-            cell.get_style_context().remove_class('today')
-            cell.set_visible(i // 7 <= (start + length - 1) // 7)
-            if 1 <= day <= length:
-                cell.set_text(str(day) + ('*' if day in marked else ''))
-                if month.replace(day=day) == today:
-                    cell.get_style_context().add_class('today')
-            else:
-                cell.set_text('')
-        notes.set_text('\n'.join(f"{day.day:2}  {name}" + (' (observed)' if observed else '')
-                                  for day, name, observed in holidays))
-        notes.set_visible(bool(holidays))
-
-    def keypress(widget, event):
-        key = Gdk.keyval_to_lower(event.keyval)
-        if key in (Gdk.KEY_Left, Gdk.KEY_h):
-            change(-1)
-        elif key in (Gdk.KEY_Right, Gdk.KEY_l):
-            change(1)
-        elif key == Gdk.KEY_t:
-            change(0)
-        else:
-            return False
-        return True
-
-    previous.connect('clicked', lambda button: change(-1))
-    following.connect('clicked', lambda button: change(1))
-    heading.connect('clicked', lambda button: change(0))
-    window.connect('key-press-event', keypress)
-    window.show_all()
-    change(0)
-    Gtk.main()
+    with panel('calendar') as window:
+        while True:
+            today = date.today()
+            holidays = month_holidays(month.year, month.month)
+            marked = {day.day for day, _, _ in holidays}
+            rows = [[cell('‹', 'Left'), cell(month.strftime('%b %Y').lower(), 't'), cell('›', 'Right')],
+                    [cell(day) for day in ('su', 'mo', 'tu', 'we', 'th', 'fr', 'sa')]]
+            for week in calendar.Calendar(calendar.SUNDAY).monthdayscalendar(month.year, month.month):
+                days = []
+                for day in week:
+                    label = str(day) + ('*' if day in marked else '') if day else ''
+                    days.append(cell(label, highlight=bool(day and month.replace(day=day) == today)))
+                rows.append(days)
+            for day, name, observed in holidays:
+                rows.append([cell(f'{day.day:2}  {name}' + (' (observed)' if observed else ''))])
+            draw(window, rows)
+            action = window.stdout.readline().strip()
+            if not action or action == 'Return':
+                return
+            if action in ('Left', 'h', 'Up'):
+                month = (month - timedelta(days=1)).replace(day=1)
+            elif action in ('Right', 'l', 'Down'):
+                month = (month + timedelta(days=31)).replace(day=1)
+            elif action == 't':
+                month = today.replace(day=1)
 
 
 if '--show' in sys.argv:

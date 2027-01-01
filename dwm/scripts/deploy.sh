@@ -97,7 +97,7 @@ if [ "$dependencies" = true ]; then
 		sudo apt-get update
 		sudo apt-get install -y "$@" git build-essential pkg-config ncurses-bin libx11-dev libxi-dev libxinerama-dev libxft-dev \
 			libxcb1-dev libxcursor-dev \
-			libxrandr-dev libxext-dev libcrypt-dev perl python3 python3-gi gir1.2-gtk-3.0 xdg-utils \
+			libxrandr-dev libxext-dev libcrypt-dev perl python3 python3-gi gir1.2-gdkpixbuf-2.0 xdg-utils \
 			libfontconfig1-dev libxrender-dev bash util-linux udev udisks2 libglib2.0-bin dbus-x11 dunst picom redshift xwallpaper \
 			x11-utils x11-xserver-utils xinput xinit xauth xserver-xorg-core fonts-dejavu-core fontconfig \
 			network-manager bluez lxpolkit iputils-ping \
@@ -109,7 +109,7 @@ if [ "$dependencies" = true ]; then
 		if [ "$need_rust" = true ]; then set -- rust; fi
 		sudo pacman -S --needed --noconfirm "$@" git base-devel pkgconf pacman-contrib ncurses libx11 libxi libxinerama libxft libxrandr libxext \
 			libxcb libxcursor \
-			libxrender libxcrypt fontconfig freetype2 perl python python-gobject gtk3 xdg-utils bash util-linux systemd udisks2 glib2 dbus \
+			libxrender libxcrypt fontconfig freetype2 perl python python-gobject gdk-pixbuf2 xdg-utils bash util-linux systemd udisks2 glib2 dbus \
 			dunst picom redshift xwallpaper xorg-xrandr xorg-xsetroot xorg-xset xorg-xinput xorg-xinit xorg-xauth xorg-xrdb xorg-server \
 			ttf-dejavu networkmanager bluez polkit lxsession iputils libpulse sound-theme-freedesktop brightnessctl copyq xss-lock flameshot \
 			pipewire pipewire-pulse pipewire-alsa wireplumber power-profiles-daemon python-gobject \

@@ -51,43 +51,37 @@ def format_forecast(data):
 
 
 def show_forecast():
-    from dwm_theme import Gtk, panel
-    from gi.repository import Gio, GLib
+    from select import select
+    from dwm_panel import cell, draw, panel
 
-    window = panel('weather')
-    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-    window.add(box)
-    heading = Gtk.Label(label='oceanside', xalign=0, xpad=9, ypad=4)
-    heading.get_style_context().add_class('heading')
-    box.add(heading)
-    body = Gtk.Label(label='loading forecast…', xalign=0, margin=9)
-    box.add(body)
-    pending = None
-
-    def loaded(process, result):
-        nonlocal pending
-        pending = None
+    with panel('weather') as window:
+        draw(window, [[cell('oceanside', highlight=True)], [cell('loading forecast…')]])
         try:
-            _, output, _ = process.communicate_utf8_finish(result)
-            if not process.get_successful():
-                raise OSError
-            now, details, rows = format_forecast(output)
-            heading.set_text('oceanside   ' + now)
-            body.set_text(f'{details:<41}rain\n' + '\n'.join(rows))
-        except (GLib.Error, OSError):
-            body.set_text('forecast unavailable')
+            with subprocess.Popen(forecast_command(), stdout=subprocess.PIPE) as request:
+                try:
+                    while True:
+                        ready, _, _ = select([window.stdout, request.stdout], [], [])
+                        if window.stdout in ready and window.stdout.readline().strip() in ('', 'Return'):
+                            return
+                        if request.stdout in ready:
+                            break
+                    output, _ = request.communicate()
+                    if request.returncode:
+                        raise OSError
+                finally:
+                    if request.poll() is None:
+                        request.kill()
+            now, details, days = format_forecast(output)
+            heading = 'oceanside'
+            body = [now, f'{details:<41}rain', *days]
+        except OSError:
+            heading, body = 'oceanside', ['forecast unavailable']
         except (KeyError, IndexError, TypeError, ValueError):
-            body.set_text('incomplete forecast')
-
-    window.connect('destroy', lambda widget: pending.force_exit() if pending else None)
-    window.set_default_size(560, -1)
-    window.show_all()
-    try:
-        pending = Gio.Subprocess.new(forecast_command(), Gio.SubprocessFlags.STDOUT_PIPE)
-        pending.communicate_utf8_async(None, None, loaded)
-    except GLib.Error:
-        body.set_text('forecast unavailable')
-    Gtk.main()
+            heading, body = 'oceanside', ['incomplete forecast']
+        draw(window, [[cell(heading, highlight=True)], *[[cell(line)] for line in body]])
+        for action in window.stdout:
+            if action.strip() == 'Return':
+                return
 
 
 if '--forecast' in sys.argv:

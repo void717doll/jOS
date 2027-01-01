@@ -30,8 +30,8 @@ check dbus-send 'media keys'
 check dusk-menu 'desktop menus'
 check wmctrl 'clickable window list across workspaces'
 check gio 'desktop applications'
-if ! python3 -c 'import gi; gi.require_version("Gtk", "3.0")' 2>/dev/null; then
-	printf 'missing: python gtk 3 bindings (launcher and notifications)\n'
+if ! python3 -c 'import gi; gi.require_version("GdkPixbuf", "2.0"); from gi.repository import Gio, GdkPixbuf' 2>/dev/null; then
+	printf 'missing: python gio and gdk-pixbuf bindings (launcher)\n'
 	missing=1
 fi
 check st-autocomplete 'terminal screen completion'

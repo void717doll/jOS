@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import ctypes as C
 from ctypes.util import find_library
+import json
 import os
 from pathlib import Path
 import select
@@ -278,6 +279,38 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                     chord(0xff1b)
                     assert popup.wait(timeout=4) == 0
             curl.unlink()
+
+            history = temporary / 'history'
+            actions = temporary / 'actions'
+            history.write_text(json.dumps([
+                dict(appname='mail', summary='first', id=1, timestamp=1),
+                dict(appname='mail', summary='second', id=2, timestamp=2),
+            ]))
+            ctl = binpath / 'dunstctl'
+            ctl.write_text(f'#!/bin/sh\nif [ "$1" = history ]; then cat "{history}"; else echo "$*" >> "{actions}"; fi\n')
+            ctl.chmod(0o755)
+            helper = binpath / 'dwm-notifications'
+            shutil.copy(project / 'scripts' / helper.name, helper)
+            shutil.copy(project / 'scripts/dwm_panel.py', binpath)
+            with subprocess.Popen([helper], env=env) as popup:
+                try:
+                    wait_for(lambda: b'dwm-notifications' in prop(focused_window(), 'WM_CLASS'),
+                             'notification panel missing')
+                    panel = focused_window()
+                    left, top, width, height, _ = geometry(panel)
+                    row = height // 3
+                    for number, col in enumerate((5, 3)):
+                        drag(left + width // 2, top + row * 3 // 2, 0, 0)
+                        wait_for(lambda: geometry(panel)[3] == row * (4 - number), 'expand failed')
+                        drag(left + width * col // 6, top + row * 5 // 2, 0, 0)
+                        wait_for(lambda: geometry(panel)[3] == row * (2 - number), 'action failed')
+                    assert actions.read_text().splitlines() == ['history-rm 2', 'history-pop 1']
+                    assert len(json.loads((temporary / 'state/dwm/notifications-read.json').read_text())) == 2
+                    chord(0xff1b)
+                    assert popup.wait(timeout=3) == 0
+                finally:
+                    if popup.poll() is None:
+                        popup.terminate()
 
             overview = project / 'dwm-overview'
             assert subprocess.run([overview], env=env).returncode == 1, 'missing list fallback'
@@ -833,8 +866,6 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
             x.XFlush(display)
             wait_for(lambda: focused_window() == second, 'focus did not return')
             chord(0xffeb, ord('a'))
-            subprocess.run([project / "tests/notifications.py"], env=env, check=True, timeout=10)
-
             def launcher_visible():
                 active = prop(root, '_NET_ACTIVE_WINDOW')
                 return bool(active and b'dwm-launcher' in prop(active[0], 'WM_CLASS'))
