@@ -2,6 +2,7 @@
 #include <errno.h>
 #include <poll.h>
 #include <locale.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -278,7 +279,6 @@ main(int argc, char **argv)
 			die("usage: dusk-menu [-i] [-close] [-p prompt] [-m monitor] [-l lines]");
 	}
 	if (panel) {
-		setvbuf(stdin, NULL, _IONBF, 0);
 		if (apps || !(count = readpanel()))
 			return 1;
 	} else

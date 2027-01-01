@@ -1,22 +1,23 @@
+import struct
 import subprocess
 from contextlib import contextmanager
 
 
 @contextmanager
 def panel(name):
-    with subprocess.Popen(['dusk-menu', '--panel', name], text=True,
-                          stdin=subprocess.PIPE, stdout=subprocess.PIPE) as window:
-        try:
-            yield window
-        except BrokenPipeError:
-            pass
-        finally:
-            if window.poll() is None:
-                window.terminate()
+    try:
+        with subprocess.Popen(['dusk-menu', '--panel', name], text=True,
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE) as window:
+            try:
+                yield window
+            finally:
+                if window.poll() is None:
+                    window.terminate()
+    except BrokenPipeError:
+        pass
 
 
 def draw(window, rows):
-    # a blank line ends a frame. tabs separate equal-width cells.
     lines = []
     for row in rows:
         cells = []
@@ -24,8 +25,9 @@ def draw(window, rows):
             text = label.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
             cells.append(f'{"*" if highlight else "-"}{action}:{text}')
         lines.append('\t'.join(cells))
-    window.stdin.write('\n'.join(lines) + '\n\n')
-    window.stdin.flush()
+    data = '\n'.join(lines).encode()
+    window.stdin.buffer.write(struct.pack('=I', len(data)) + data)
+    window.stdin.buffer.flush()
 
 
 def cell(label, action='', highlight=False):

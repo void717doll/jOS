@@ -111,6 +111,11 @@ def grouped(notifications):
     return groups
 
 
+def history_items(items):
+    for item in items:
+        yield item, clean(item['summary']), clean(item['body'])
+
+
 def show_history(groups, unread):
     total = sum(map(len, groups.values()))
     print('notification history')
@@ -122,14 +127,49 @@ def show_history(groups, unread):
     for app, items in groups.items():
         print('\n' + '-' * 72)
         print(textwrap.fill(f'{app} ({len(items)})', width=72))
-        for notification in items:
-            summary = clean(notification['summary'])
-            body = clean(notification['body'])
+        for _, summary, body in history_items(items):
             print()
             if summary:
                 print(textwrap.fill(summary, width=72))
             if body:
                 print(textwrap.fill(body, width=72, initial_indent='  ', subsequent_indent='  '))
+
+
+def history_rows(groups, collapsed, expanded):
+    from dwm_panel import cell
+
+    rows = []
+    actions = {}
+    for index, (app, items) in enumerate(groups.items()):
+        toggle = f'group {index}'
+        actions[toggle] = app
+        arrow = '›' if app in collapsed else '⌄'
+        rows.append([cell(f'{arrow} {app} ({len(items)})', toggle, True)])
+        if app in collapsed:
+            continue
+        for item, summary, body in history_items(items):
+            title = ' '.join((summary or body or app).split())
+            ident = id(item)
+            toggle = f'item {ident}'
+            actions[toggle] = item
+            opened = ident in expanded
+            rows.append([cell(('  ⌄ ' if opened else '  › ') + title, toggle)])
+            if not opened:
+                continue
+            buttons = []
+            for label, command in [('copy', 'copy'), ('show again', 'history-pop'), ('dismiss', 'history-rm')]:
+                if command != 'copy' and not str(item['id']).isdigit():
+                    continue
+                action = f'{command} {ident}'
+                actions[action] = item
+                buttons.append(cell(label, action, True))
+            rows.append(buttons)
+            for line in textwrap.wrap(body, width=33):
+                rows.append([cell('  ' + line, toggle)])
+
+    if not rows:
+        rows.append([cell('no notifications')])
+    return rows, actions
 
 
 def center(groups):
@@ -139,43 +179,11 @@ def center(groups):
     expanded = set()
     offset = 0
     status = ''
+    rows = None
     with panel('notifications') as window:
-        save_read({key(item) for items in groups.values() for item in items})
-        refresh_status()
         while True:
-            rows = []
-            actions = {}
-            for index, (app, items) in enumerate(groups.items()):
-                toggle = f'group {index}'
-                actions[toggle] = app
-                arrow = '›' if app in collapsed else '⌄'
-                rows.append([cell(f'{arrow} {app} ({len(items)})', toggle, True)])
-                if app in collapsed:
-                    continue
-                for item in items:
-                    summary = clean(item['summary'])
-                    body = clean(item['body'])
-                    title = ' '.join((summary or body or app).split())
-                    ident = id(item)
-                    toggle = f'item {ident}'
-                    actions[toggle] = item
-                    opened = ident in expanded
-                    rows.append([cell(('  ⌄ ' if opened else '  › ') + title, toggle)])
-                    if not opened:
-                        continue
-                    buttons = []
-                    for label, command in [('copy', 'copy'), ('show again', 'history-pop'), ('dismiss', 'history-rm')]:
-                        if command != 'copy' and not str(item['id']).isdigit():
-                            continue
-                        action = f'{command} {ident}'
-                        actions[action] = item
-                        buttons.append(cell(label, action, True))
-                    rows.append(buttons)
-                    for line in textwrap.wrap(body, width=33):
-                        rows.append([cell('  ' + line, toggle)])
-
-            if not rows:
-                rows.append([cell('no notifications')])
+            if rows is None:
+                rows, actions = history_rows(groups, collapsed, expanded)
             limit = 8 if status else 9
             offset = max(0, min(offset, len(rows) - limit))
             visible = rows[offset:offset + limit]
@@ -185,12 +193,17 @@ def center(groups):
             action = window.stdout.readline().strip()
             if not action:
                 return
+            if action == 'ready':
+                save_read({key(item) for items in groups.values() for item in items})
+                refresh_status()
+                continue
             if action in ('Up', 'Down', 'Prior', 'Next'):
                 offset += {'Up': -1, 'Down': 1, 'Prior': -limit, 'Next': limit}[action]
                 continue
             if action not in actions:
                 continue
             status = ''
+            rows = None
             command = action.split()[0]
             item = actions[action]
             if command == 'group':

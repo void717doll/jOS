@@ -123,6 +123,11 @@ printf '64 bytes from 192.0.2.1: icmp_seq=1 ttl=64 time=43.1 ms\n'
                             capture_output=True, text=True, check=True)
     assert result.stdout == 'could not load forecast\n'
 
+    # closing the panel must cancel even a partially received forecast.
+    script(bindir / 'curl', 'printf "{"; touch "$TRACE.partial"; exec sleep 4')
+    script(bindir / 'dusk-menu', 'while ! test -f "$TRACE.partial"; do sleep 0.01; done; sleep 0.1')
+    subprocess.run([project / 'scripts/dwm-weather', '--forecast'], env=env, check=True, timeout=2)
+
     calendar = subprocess.run([project / 'scripts' / 'dwm-calendar', '--show'], input='\n',
                               capture_output=True, text=True, check=True)
     weekdays = calendar.stdout.splitlines()[3]

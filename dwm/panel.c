@@ -7,26 +7,43 @@ typedef struct {
 
 static Cell cells[PanelRows][PanelCols];
 static int columns[PanelRows];
-static char *rows[PanelRows];
+static char *frame;
+
+/* consume exactly one frame so poll still sees any queued updates. */
+static int
+readbytes(void *data, size_t length)
+{
+	char *p = data;
+	while (length) {
+		ssize_t n = read(STDIN_FILENO, p, length);
+		if (n < 0 && errno == EINTR)
+			continue;
+		if (n <= 0)
+			return 0;
+		p += n;
+		length -= n;
+	}
+	return 1;
+}
 
 static int
 readpanel(void)
 {
-	char *line = NULL, *field, *rest;
-	size_t size = 0;
+	char *remaining, *field, *rest;
+	uint32_t size;
 	int i, j;
 	Cell *cell;
 
-	for (i = 0; getline(&line, &size, stdin) >= 0; i++) {
-		line[strcspn(line, "\n")] = 0;
-		if (!*line)
-			break;
+	if (!readbytes(&size, sizeof size) || !size || size > 1024 * 1024)
+		return 0;
+	free(frame);
+	frame = ecalloc(size + 1, 1);
+	if (!readbytes(frame, size))
+		return 0;
+	remaining = frame;
+	for (i = 0; (rest = strsep(&remaining, "\n")); i++) {
 		if (i == PanelRows)
 			die("too many panel rows");
-		free(rows[i]);
-		rest = rows[i] = line;
-		line = NULL;
-		size = 0;
 		for (j = 0; (field = strsep(&rest, "\t")); j++) {
 			if (j == PanelCols || !*field)
 				die("invalid panel cell");
@@ -39,7 +56,6 @@ readpanel(void)
 		}
 		columns[i] = j;
 	}
-	free(line);
 	return i;
 }
 
@@ -72,7 +88,7 @@ runpanel(Atom delete)
 	Display *dpy = drw->dpy;
 	struct pollfd fds[] = { { ConnectionNumber(dpy), POLLIN, 0 }, { STDIN_FILENO, POLLIN, 0 } };
 	XEvent ev;
-	int i, j, height;
+	int i, j, height, ready = 0;
 	const char *action;
 
 	drawpanel();
@@ -107,6 +123,11 @@ runpanel(Atom delete)
 				return;
 			break;
 		case Expose:
+			if (!ready && !strcmp(prompt, "notifications")) {
+				puts("ready");
+				fflush(stdout);
+				ready = 1;
+			}
 			if (!ev.xexpose.count)
 				drw_map(drw, win, 0, 0, width, drw->h);
 			break;

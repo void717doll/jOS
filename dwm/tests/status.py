@@ -470,6 +470,10 @@ with open(os.environ['BAR_LOG'], 'a') as output:
     script(status, 'exit 0')
     helper = bindir / 'dwm-notifications'
     assert subprocess.check_output([helper, '--count'], env=env).strip() == b'3'
+    shutil.copy2(project / 'scripts/dwm_panel.py', bindir)
+    script(bindir / 'dusk-menu', 'exit 1')
+    subprocess.run([helper], env=env, check=True, timeout=3)
+    assert subprocess.check_output([helper, '--count'], env=env).strip() == b'3'
     shown = subprocess.check_output([helper, '--show'], env=env, text=True, input='\n')
     assert shown.count('mail (2)') == 1 and 'hidden' not in shown
     assert shown.index('latest') < shown.index('older') < shown.index('chat (1)') < shown.index('middle')

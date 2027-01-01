@@ -51,6 +51,7 @@ def format_forecast(data):
 
 
 def show_forecast():
+    import os
     from select import select
     from dwm_panel import cell, draw, panel
 
@@ -59,14 +60,17 @@ def show_forecast():
         try:
             with subprocess.Popen(forecast_command(), stdout=subprocess.PIPE) as request:
                 try:
+                    output = bytearray()
                     while True:
                         ready, _, _ = select([window.stdout, request.stdout], [], [])
                         if window.stdout in ready and window.stdout.readline().strip() in ('', 'Return'):
                             return
                         if request.stdout in ready:
-                            break
-                    output, _ = request.communicate()
-                    if request.returncode:
+                            chunk = os.read(request.stdout.fileno(), 8192)
+                            if not chunk:
+                                break
+                            output.extend(chunk)
+                    if request.wait():
                         raise OSError
                 finally:
                     if request.poll() is None:

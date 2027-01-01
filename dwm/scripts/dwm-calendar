@@ -44,33 +44,41 @@ def month_holidays(year, month):
                   if item[0].year == year and item[0].month == month)
 
 
-def render_month(year, month):
+weekdays = ('su', 'mo', 'tu', 'we', 'th', 'fr', 'sa')
+
+
+def month_data(year, month):
     holidays = month_holidays(year, month)
-    events = {holiday.day for holiday, _, _ in holidays}
+    marked = {day.day for day, _, _ in holidays}
     today = date.today()
+    weeks = []
+    for week in calendar.Calendar(calendar.SUNDAY).monthdayscalendar(year, month):
+        cells = []
+        for day in week:
+            label = str(day) + ('*' if day in marked else '') if day else ''
+            cells.append((label, bool(day and date(year, month, day) == today)))
+        weeks.append(cells)
+    notes = [f'{day.day:2}  {name}' + (' (observed)' if observed else '')
+             for day, name, observed in holidays]
+    return weeks, notes
+
+
+def render_month(year, month):
+    weeks, notes = month_data(year, month)
     width = 34
     border = '+' + '-' * width + '+'
     print(border)
     print('|' + f'{calendar.month_name[month]} {year}'.center(width).lower() + '|')
     print(border)
-    headings = ' '.join(day.center(4) for day in ('su', 'mo', 'tu', 'we', 'th', 'fr', 'sa'))
+    headings = ' '.join(day.center(4) for day in weekdays)
     print('|' + headings + '|')
-    for week in calendar.Calendar(calendar.SUNDAY).monthdayscalendar(year, month):
-        cells = []
-        for day in week:
-            if day == 0:
-                cell = ''
-            elif day == today.day and month == today.month and year == today.year:
-                cell = f'[{day}]'
-            else:
-                cell = str(day) + ('*' if day in events else '')
-            cells.append(cell.center(4))
-        print('|' + ' '.join(cells) + '|')
+    for week in weeks:
+        cells = [f"[{label.rstrip('*')}]" if current else label for label, current in week]
+        print('|' + ' '.join(label.center(4) for label in cells) + '|')
     print(border)
     print('\nus federal holidays')
-    for holiday, name, observed in holidays:
-        suffix = ' (observed)' if observed else ''
-        print(f'{holiday.day:2}  {name}{suffix}'.lower())
+    for note in notes:
+        print(note)
 
 
 def show_calendar():
@@ -79,19 +87,12 @@ def show_calendar():
     month = date.today().replace(day=1)
     with panel('calendar') as window:
         while True:
-            today = date.today()
-            holidays = month_holidays(month.year, month.month)
-            marked = {day.day for day, _, _ in holidays}
+            weeks, notes = month_data(month.year, month.month)
             rows = [[cell('‹', 'Left'), cell(month.strftime('%b %Y').lower(), 't'), cell('›', 'Right')],
-                    [cell(day) for day in ('su', 'mo', 'tu', 'we', 'th', 'fr', 'sa')]]
-            for week in calendar.Calendar(calendar.SUNDAY).monthdayscalendar(month.year, month.month):
-                days = []
-                for day in week:
-                    label = str(day) + ('*' if day in marked else '') if day else ''
-                    days.append(cell(label, highlight=bool(day and month.replace(day=day) == today)))
-                rows.append(days)
-            for day, name, observed in holidays:
-                rows.append([cell(f'{day.day:2}  {name}' + (' (observed)' if observed else ''))])
+                    [cell(day) for day in weekdays]]
+            for week in weeks:
+                rows.append([cell(label, highlight=current) for label, current in week])
+            rows.extend([cell(note)] for note in notes)
             draw(window, rows)
             action = window.stdout.readline().strip()
             if not action or action == 'Return':
@@ -101,7 +102,7 @@ def show_calendar():
             elif action in ('Right', 'l', 'Down'):
                 month = (month + timedelta(days=31)).replace(day=1)
             elif action == 't':
-                month = today.replace(day=1)
+                month = date.today().replace(day=1)
 
 
 if '--show' in sys.argv:
