@@ -481,6 +481,13 @@ main(void)
 			click.xbutton.x = start + notificationsstart;
 			buttonpress(&click);
 			assert(launches == before + 9);
+			click.xbutton.button = Button3;
+			click.xbutton.x = start + audioend;
+			buttonpress(&click);
+			assert(launches == before + 9);
+			click.xbutton.x = start + audiostart;
+			buttonpress(&click);
+			assert(launches == before + 10);
 			drw = &drawing;
 			click.xbutton.button = Button1;
 			click.xbutton.x = TEXTW(tags[0]) * LENGTH(tags) + 1;

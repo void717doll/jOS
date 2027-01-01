@@ -4,6 +4,7 @@ import json
 import os
 import signal
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -14,6 +15,52 @@ def default_sink():
 
 def sinks():
     return json.loads(subprocess.check_output(['pactl', '-f', 'json', 'list', 'sinks'], timeout=2))
+
+
+def output_choices(outputs, default):
+    choices = {}
+    for sink in outputs:
+        ports = [port for port in sink['ports'] if port['availability'] != 'not available']
+        if sink['ports'] and not ports:
+            continue
+        for port in ports or [None]:
+            name = sink['description']
+            if port and not sink['name'].startswith('bluez_output.'):
+                name = f"{port['description']} · {name}"
+            label = ' '.join(name.split())
+            active = not port or port['name'] == sink['active_port']
+            if sink['name'] == default and active:
+                label += ' (current)'
+            if label in choices:
+                label += f" [{sink['index']}]"
+            choices[label] = (sink['name'], None if active else port['name'])
+    return choices
+
+
+def pick_output():
+    default = default_sink()
+    outputs = sinks()
+    choices = output_choices(outputs, default)
+    if not choices:
+        subprocess.run(['dunstify', 'no audio outputs available'], timeout=2)
+        return
+    menu = subprocess.run(['dmenu', '-i', '-l', '8', '-p', 'audio output'],
+                          text=True, input='\n'.join(choices) + '\n', stdout=subprocess.PIPE)
+    choice = menu.stdout.rstrip('\n')
+    if menu.returncode or choice not in choices:
+        return
+    target, port = choices[choice]
+    if port:
+        subprocess.run(['pactl', 'set-sink-port', target, port], check=True, timeout=2)
+    if target == default:
+        return
+    old = next((s['index'] for s in outputs if s['name'] == default), None)
+    subprocess.run(['pactl', 'set-default-sink', target], check=True, timeout=2)
+    # wireplumber usually moves streams itself. leave apps on other outputs alone.
+    streams = subprocess.check_output(['pactl', '-f', 'json', 'list', 'sink-inputs'], timeout=2)
+    for stream in json.loads(streams):
+        if stream['sink'] == old:
+            subprocess.run(['pactl', 'move-sink-input', str(stream['index']), target], timeout=2)
 
 
 def headphones(connected):
@@ -106,6 +153,13 @@ def stop(signum, frame):
 
 if __name__ == '__main__':
     os.environ['LC_ALL'] = 'C'
+    if sys.argv[1:] == ['--outputs']:
+        try:
+            pick_output()
+        except (OSError, subprocess.SubprocessError, ValueError):
+            subprocess.run(['dunstify', 'could not switch audio output'], timeout=2)
+            sys.exit(1)
+        sys.exit(0)
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGHUP, stop)
     while True:

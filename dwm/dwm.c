@@ -81,7 +81,7 @@ enum { NetSupported, NetWMName, NetWMState, NetWMCheck,
 	NetWMWindowTypeDialog, NetWMWindowTypeUtility, NetWMWindowTypeNotification, NetClientList, NetWMFrameExtents, NetLast }; /* EWMH atoms */
 enum { Manager, Xembed, XembedInfo, XLast };
 enum { WMProtocols, WMDelete, WMState, WMTakeFocus, WMLast }; /* default atoms */
-enum { ClkTagBar, ClkLtSymbol, ClkStatusText, ClkBattery, ClkWifi, ClkBluetooth, ClkWeather, ClkClock, ClkNotifications, ClkUpdates, ClkKeepAwake, ClkWinTitle,
+enum { ClkTagBar, ClkLtSymbol, ClkStatusText, ClkBattery, ClkAudio, ClkWifi, ClkBluetooth, ClkWeather, ClkClock, ClkNotifications, ClkUpdates, ClkKeepAwake, ClkWinTitle,
 	ClkClientWin, ClkRootWin, ClkLast }; /* clicks */
 
 typedef union {
@@ -361,6 +361,7 @@ static struct Popup {
 static const char broken[] = "broken";
 static char stext[256];
 static int wifistart = -1, wifiend = -1;
+static int audiostart = -1, audioend = -1;
 static int bluetoothstart = -1, bluetoothend = -1;
 static int updatesstart = -1, updatesend = -1;
 static int batterystart = -1, batteryend = -1;
@@ -650,6 +651,8 @@ buttonpress(XEvent *e)
 			click = ClkStatusText;
 			if (batterystart >= 0 && ev->x >= statusx + batterystart && ev->x < statusx + batteryend)
 				click = ClkBattery;
+			else if (ev->button == Button3 && audiostart >= 0 && ev->x >= statusx + audiostart && ev->x < statusx + audioend)
+				click = ClkAudio;
 			else if (wifistart >= 0 && ev->x >= statusx + wifistart && ev->x < statusx + wifiend)
 				click = ClkWifi;
 			else if (bluetoothstart >= 0 && ev->x >= statusx + bluetoothstart && ev->x < statusx + bluetoothend)
@@ -1046,6 +1049,7 @@ statusbar(int x, int draw)
 	int start = x, color = SchemeNorm, width, signalbars = 5, visible;
 	size_t length;
 
+	audiostart = audioend = -1;
 	wifistart = wifiend = -1;
 	bluetoothstart = bluetoothend = -1;
 	weatherstart = weatherend = -1;
@@ -1101,6 +1105,10 @@ statusbar(int x, int draw)
 			text[length++] = *p;
 		text[length] = '\0';
 		width = TEXTW(text) - lrpad;
+		if (!strncmp(text, " ", 4) || !strncmp(text, " ", 4) || !strncmp(text, " ", 4)) {
+			audiostart = x - start;
+			audioend = audiostart + width;
+		}
 		if (draw) {
 			drw_setscheme(drw, scheme[color]);
 			drw_text(drw, x, 0, width, bh, 0, text, 0);

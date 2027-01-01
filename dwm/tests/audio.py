@@ -46,3 +46,35 @@ with patch('subprocess.Popen') as monitor, patch('subprocess.check_output', outp
     ]
     assert [Path(cmd[-1]).name for cmd in commands if cmd[0] == 'paplay'] == [
         'device-removed.oga', 'device-added.oga', 'device-added.oga', 'device-added.oga']
+
+outputs = [
+    {'index': 1, 'name': 'alsa', 'description': 'internal', 'active_port': 'spk',
+     'ports': [{'name': 'spk', 'availability': 'available', 'description': 'speakers'},
+               {'name': 'jack', 'availability': 'not available', 'description': 'jack'}]},
+    {'index': 2, 'name': 'bluez_output.1', 'description': 'jbl', 'ports': []},
+]
+assert list(audio['output_choices'](outputs, 'alsa')) == ['speakers · internal (current)', 'jbl']
+streams = [{'index': 7, 'sink': 1}, {'index': 8, 'sink': 3}]
+with patch('subprocess.check_output', side_effect=['alsa', json.dumps(outputs), json.dumps(streams)]), \
+        patch('subprocess.run') as run:
+    run.return_value.returncode = 0
+    run.return_value.stdout = 'jbl\n'
+    audio['pick_output']()
+    assert [call.args[0] for call in run.call_args_list[1:]] == [
+        ['pactl', 'set-default-sink', 'bluez_output.1'],
+        ['pactl', 'move-sink-input', '7', 'bluez_output.1']]
+with patch('subprocess.check_output', side_effect=['alsa', json.dumps(outputs)]), \
+        patch('subprocess.run') as run:
+    run.return_value.returncode = 1
+    audio['pick_output']()
+    assert run.call_count == 1
+
+# moving between ports on one card must not change the default sink.
+outputs[0]['ports'][1]['availability'] = 'available'
+with patch('subprocess.check_output', side_effect=['alsa', json.dumps(outputs)]), \
+        patch('subprocess.run') as run:
+    run.return_value.returncode = 0
+    run.return_value.stdout = 'jack · internal\n'
+    audio['pick_output']()
+    assert run.call_count == 2
+    assert run.call_args.args[0] == ['pactl', 'set-sink-port', 'alsa', 'jack']
