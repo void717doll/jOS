@@ -1,72 +1,4 @@
 static Atom netwmicon;
-static Client *tasks;
-static Window pressedtask;
-static int pressx;
-
-/* task order is independent of both tiling and focus history. */
-static int
-sametask(Client *a, Client *b)
-{
-	return a == b || (a->mon == b->mon && a->group && a->group == b->group);
-}
-
-static void
-addtask(Client *c)
-{
-	Client **link = &tasks;
-	while (*link && !sametask(*link, c))
-		link = &(*link)->tasknext;
-	if (!*link)
-		link = &tasks;
-	c->tasknext = *link;
-	*link = c;
-}
-
-static void
-removetask(Client *c)
-{
-	Client **link = &tasks;
-	while (*link && *link != c)
-		link = &(*link)->tasknext;
-	if (*link)
-		*link = c->tasknext;
-	if (pressedtask == c->win)
-		pressedtask = None;
-}
-
-/* earlier restart files end after the last tab group. */
-static int
-savetasks(FILE *file)
-{
-	int end = 0;
-	if (fwrite(&end, sizeof end, 1, file) != 1)
-		return 0;
-	for (Client *c = tasks; c; c = c->tasknext)
-		if (fwrite(&c->win, sizeof c->win, 1, file) != 1)
-			return 0;
-	return 1;
-}
-
-static void
-restoretasks(FILE *file)
-{
-	Window id;
-	Client **next = &tasks;
-
-	while (*next && fread(&id, sizeof id, 1, file) == 1) {
-		Client **link = next;
-		while (*link && (*link)->win != id)
-			link = &(*link)->tasknext;
-		if (!*link)
-			continue;
-		Client *c = *link;
-		*link = c->tasknext;
-		c->tasknext = *next;
-		*next = c;
-		next = &c->tasknext;
-	}
-}
-
 static Window hoverclient, previewwin;
 static Window previewitems[4];
 static int previewcount, previewwidth;
@@ -243,45 +175,6 @@ focustask(Client *c)
 	setclientstate(c, NormalState);
 	focus(c);
 	arrange(c->mon);
-}
-
-static void
-taskrelease(XEvent *e)
-{
-	XButtonEvent *ev = &e->xbutton;
-	if (!pressedtask || ev->button != Button1)
-		return;
-	Client *c = wintoclient(pressedtask);
-	pressedtask = None;
-	if (!c || ev->window != c->mon->barwin || ev->y < 0 || ev->y >= bh)
-		return;
-	Client *target = taskat(c->mon, ev->x);
-	if (!target)
-		return;
-	if (sametask(c, target)) {
-		if (abs(ev->x - pressx) <= 5)
-			focustask(c == selmon->sel && c->groupcount > 1 ? nextingroup(c) : c);
-		return;
-	}
-
-	Client *moved = NULL, **tail = &moved, **link = &tasks;
-	while (*link) {
-		Client *item = *link;
-		if (!sametask(c, item)) {
-			link = &item->tasknext;
-			continue;
-		}
-		*link = item->tasknext;
-		*tail = item;
-		tail = &item->tasknext;
-	}
-	for (link = &tasks; *link && !sametask(*link, target); link = &(*link)->tasknext);
-	if (ev->x > pressx)
-		while (*link && sametask(*link, target))
-			link = &(*link)->tasknext;
-	*tail = *link;
-	*link = moved;
-	drawbar(c->mon);
 }
 
 static void

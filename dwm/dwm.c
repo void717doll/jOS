@@ -149,7 +149,7 @@ struct Client {
 	const char *barlabel;
 	unsigned int tags;
 	int isfixed, isfloating, isurgent, neverfocus, oldstate, isfullscreen;
-	Client *groupnext, *tasknext, *barnext;
+	Client *groupnext, *barnext;
 	Client *next;
 	Client *snext;
 	Monitor *mon;
@@ -262,7 +262,6 @@ static void attach(Client *c);
 static void attachstack(Client *c);
 static void bsptile(Monitor *m);
 static void buttonpress(XEvent *e);
-static void taskrelease(XEvent *e);
 static void checkotherwm(void);
 static void cleanup(void);
 static void cleanupmon(Monitor *mon);
@@ -394,7 +393,6 @@ static int (*xerrorxlib)(Display *, XErrorEvent *);
 static unsigned int numlockmask = 0;
 static void (*handler[LASTEvent]) (XEvent *) = {
 	[ButtonPress] = buttonpress,
-	[ButtonRelease] = taskrelease,
 	[ClientMessage] = clientmessage,
 	[ConfigureRequest] = configurerequest,
 	[ConfigureNotify] = configurenotify,
@@ -702,15 +700,12 @@ buttonpress(XEvent *e)
 				return;
 			}
 			if ((c = taskat(selmon, ev->x))) {
-				if (ev->button == Button1) {
-					pressedtask = c->win;
-					pressx = ev->x;
-					return;
-				}
 				if (c->groupcount > 1 && ev->button == Button3) {
 					groupmenu(c);
 					return;
 				}
+				if (ev->button == Button1 && c == selmon->sel && c->groupcount > 1)
+					c = nextingroup(c);
 				focustask(c);
 			}
 		}
@@ -1182,9 +1177,7 @@ drawbar(Monitor *m)
 		statusbar(m->ww - tw - stw, 1);
 	}
 
-	for (c = tasks; c; c = c->tasknext) {
-		if (c->mon != m)
-			continue;
+	for (c = m->clients; c; c = c->next) {
 		occ |= c->tags;
 		if (c->isurgent)
 			urg |= c->tags;
@@ -1628,7 +1621,6 @@ manage(Window w, XWindowAttributes *wa, const SavedWindow *saved)
 	updateclientdesktop(c);
 
 	XSelectInput(dpy, w, FocusChangeMask|PropertyChangeMask|StructureNotifyMask|PointerMotionMask);
-	addtask(c);
 	c->bw = borderpx;
 	createtitlebar(c);
 	c->y -= titleheight(c);
@@ -1911,13 +1903,8 @@ movemouse(const Arg *arg)
 		}
 	} while (ev.type != ButtonRelease);
 	XUngrabPointer(dpy, CurrentTime);
-	if (title && abs(ev.xbutton.x - x) <= 5 && abs(ev.xbutton.y - y) <= 5 && !moved) {
-		if (c == selmon->sel)
-			titleclick(c, title);
-		return;
-	}
-	lasttitle = None;
-	if (title && droptab(c, ev.xbutton.x, ev.xbutton.y))
+	if (title && (abs(ev.xbutton.x - x) > 5 || abs(ev.xbutton.y - y) > 5)
+	    && droptab(c, ev.xbutton.x, ev.xbutton.y))
 		return;
 	if (moved)
 		arrange(c->mon);
@@ -2399,7 +2386,7 @@ restart(const Arg *arg)
 				goto failed;
 		}
 	}
-	if (!savetabs(file) || !savetasks(file) || fflush(file) || fseek(file, 0, SEEK_SET) ||
+	if (!savetabs(file) || fflush(file) || fseek(file, 0, SEEK_SET) ||
 	    fcntl(fileno(file), F_SETFD, 0) < 0 ||
 	    fcntl(ConnectionNumber(dpy), F_SETFD, FD_CLOEXEC) < 0)
 		goto failed;
@@ -2430,7 +2417,6 @@ restoresession(FILE *file)
 	while (fread(&state, sizeof state, 1, file) == 1) {
 		if (state.count == -1) {
 			restoretabs(file);
-			restoretasks(file);
 			break;
 		}
 		if (state.count < 0 || state.count > 65535)
@@ -3137,7 +3123,6 @@ unmanage(Client *c, int destroyed)
 	if (c->tabs)
 		removetab(c, destroyed);
 	hidepreview();
-	removetask(c);
 	if (c->icon)
 		XRenderFreePicture(dpy, c->icon);
 	dismisspopups(c->win);
@@ -3202,7 +3187,7 @@ updatebars(void)
 	XSetWindowAttributes wa = {
 		.override_redirect = True,
 		.background_pixmap = ParentRelative,
-		.event_mask = BUTTONMASK|ExposureMask|PointerMotionMask|LeaveWindowMask
+		.event_mask = ButtonPressMask|ExposureMask|PointerMotionMask|LeaveWindowMask
 	};
 	XSetWindowAttributes cornerattrs = {.override_redirect = True, .event_mask = PointerMotionMask};
 	XClassHint ch = {"dwm", "dwm"};

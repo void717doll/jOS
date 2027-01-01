@@ -446,15 +446,12 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 pos = icon_position()
                 otherpos = icon_position(0x30dd33)
                 drag(pos + 4, 755, otherpos - pos, 0)
-                def reordered():
-                    first, second = icon_position(), icon_position(0x30dd33)
-                    return first and second and (first < second) != (pos < otherpos)
-
-                wait_for(reordered, 'drag did not change task order')
-                assert before == (geometry(newest), geometry(unrelated)), 'task drag moved windows'
-                assert focused_window() == newest
-                restart()
-                wait_for(reordered, 'restart lost task order')
+                time.sleep(0.05)
+                assert icon_position(0x30dd33) == otherpos, 'drag reordered taskbar apps'
+                assert before == (geometry(newest), geometry(unrelated))
+                if focused_window() != newest:
+                    chord(0xffe9, 0xff09)
+                    wait_for(lambda: focused_window() == newest, 'could not restore group focus')
                 pos = icon_position()
                 test.XTestFakeMotionEvent(display, 0, pos, 755, 0)
                 x.XFlush(display)
@@ -732,7 +729,10 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
             before = frame_geometry(second)
             for _ in range(2):
                 drag(before[0] + 50, before[1] + 12, 0, 0)
-            wait_for(lambda: frame_geometry(second)[2] == 1022, 'title double-click did not maximize')
+            time.sleep(0.05)
+            assert frame_geometry(second) == before, 'double-click changed window geometry'
+            chord(0xffeb, 0xff55)
+            wait_for(lambda: frame_geometry(second)[2] == 1022, 'maximize shortcut failed')
             test.XTestFakeMotionEvent(display, 0, 50, 12, 0)
             test.XTestFakeButtonEvent(display, 3, True, 0)
             test.XTestFakeButtonEvent(display, 3, False, 0)

@@ -157,9 +157,6 @@ groupmenu(Client *c)
 }
 
 static Atom titleaction;
-static Window lasttitle;
-static Time lastclick;
-static int clickx, clicky;
 
 static void
 titlepress(Client *c, XButtonEvent *ev)
@@ -183,21 +180,6 @@ titlepress(Client *c, XButtonEvent *ev)
 	                     c->snapmode == 5 ? "restore" : "maximize",
 	                     HASTABS(c) ? "detach" : "", mode, NULL};
 	spawn(&(Arg){.v = args});
-}
-
-static void
-titleclick(Client *c, const XButtonEvent *ev)
-{
-	if (lasttitle == c->win && ev->time - lastclick <= 350 &&
-	    abs(ev->x_root - clickx) <= 5 && abs(ev->y_root - clicky) <= 5) {
-		lasttitle = None;
-		snapwindow(&(Arg){.i = 5});
-		return;
-	}
-	lasttitle = c->win;
-	lastclick = ev->time;
-	clickx = ev->x_root;
-	clicky = ev->y_root;
 }
 
 #include "tabs.c"

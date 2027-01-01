@@ -11,7 +11,7 @@ why dwm? idk. lol.
   to filter. close windows straight from their previews. thumbnails stay frozen
   while videos keep playing. only the active tab appears in each group.
 - **taskbar** — the active workspace is underlined. apps share an icon and count
-  per workspace. drag to reorder, click to cycle or right-click for the group menu.
+  per workspace. click to cycle or right-click for the group menu.
   labels collapse to icons when space runs out. scroll over the apps or click
   the page number to see more.
   hover for up to four previews. click a preview to focus it or middle-click to close it.
@@ -108,7 +108,6 @@ are linux-only.
 | drag a tab along the bar / off the bar | reorder / detach |
 | drag a tab or blank titlebar onto another titlebar | merge on the same monitor |
 | `super` + left drag in a window | move the whole group |
-| double-click a titlebar or tab | maximize / restore |
 | right-click a titlebar or tab | window actions, including detach for tabs |
 | middle-click a tab | close |
 | `ctrl+shift+w` | close the selected tab |
