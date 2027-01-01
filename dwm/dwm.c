@@ -1262,10 +1262,6 @@ expose(XEvent *e)
 			drawtitlebar(c);
 		return;
 	}
-	if (tabwin && ev->window == tabwin) {
-		drawalttab();
-		return;
-	}
 	if (ev->count == 0 && (m = wintomon(ev->window)))
 		drawbar(m);
 }

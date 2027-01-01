@@ -184,28 +184,64 @@ titlepress(Client *c, XButtonEvent *ev)
 
 #include "tabs.c"
 
+static void
+snapshotwindow(Window win, Picture dst, int x, int y, int w, int h)
+{
+	XWindowAttributes wa;
+
+	if (!XGetWindowAttributes(dpy, win, &wa) || wa.map_state != IsViewable)
+		return;
+	double scale = MAX(1.0, MAX((double)wa.width / w, (double)wa.height / h));
+	int pw = MAX(1, wa.width / scale), ph = MAX(1, wa.height / scale);
+	drw_snapshot(dpy, win, XRenderFindVisualFormat(dpy, wa.visual), dst,
+	             x + (w - pw) / 2, y + (h - ph) / 2, pw, ph, scale);
+}
+
+static Pixmap tabpreviews;
+static int tabfirst, tabwidth, tabheight;
+
 void
 drawalttab(void)
 {
-	Client *c;
-	int rows = MIN(tabcount, MAX(1, selmon->wh / bh));
-	int first = tabindex / rows * rows;
-	int width = MIN(600, selmon->ww);
-	int height = rows * bh;
-	int i;
+	int slots = MIN(tabcount, MIN(5, MAX(1, selmon->ww / 190)));
+	int first = tabindex / slots * slots;
+	int count = MIN(slots, tabcount - first);
+	int cell = MIN(300, selmon->ww / slots);
+	int width = count * cell;
+	int height = MAX(1, MIN(cell * 9 / 16, selmon->wh - bh));
+	Drw canvas = *drw;
 
-	XMoveResizeWindow(dpy, tabwin, selmon->wx + (selmon->ww - width) / 2,
-	                  selmon->wy + (selmon->wh - height) / 2, width, height);
-	drw_resize(drw, MAX(sw, width), MAX(bh, height));
-	drw_setscheme(drw, scheme[SchemeNorm]);
-	drw_rect(drw, 0, 0, width, height, 1, 1);
-	for (i = first; i < MIN(first + rows, tabcount); i++) {
-		c = wintoclient(tablist[i]);
-		drw_setscheme(drw, scheme[i == tabindex ? SchemeSel : SchemeNorm]);
-		drw_text(drw, 0, (i - first) * bh, width, bh, lrpad / 2,
-		         c ? c->name : "closed window", 0);
+	if (!tabpreviews || first != tabfirst || width != tabwidth || height != tabheight) {
+		if (tabpreviews)
+			XFreePixmap(dpy, tabpreviews);
+		tabfirst = first;
+		tabwidth = width;
+		tabheight = height;
+		tabpreviews = XCreatePixmap(dpy, root, width, height + bh, DefaultDepth(dpy, screen));
+		canvas.drawable = tabpreviews;
+		drw_setscheme(&canvas, scheme[SchemeNorm]);
+		drw_rect(&canvas, 0, 0, width, height + bh, 1, 1);
+		Picture dst = XRenderCreatePicture(dpy, tabpreviews,
+		              XRenderFindVisualFormat(dpy, DefaultVisual(dpy, screen)), 0, NULL);
+		XSetErrorHandler(xerrordummy);
+		for (int i = 0; i < count; i++)
+			snapshotwindow(tablist[first + i], dst, i * cell + barpad, barpad,
+			               MAX(1, cell - 2 * barpad), MAX(1, height - 2 * barpad));
+		XSync(dpy, False);
+		XSetErrorHandler(xerror);
+		XRenderFreePicture(dpy, dst);
+		XMoveResizeWindow(dpy, tabwin, selmon->wx + (selmon->ww - width) / 2,
+		                  selmon->wy + (selmon->wh - height - bh) / 2, width, height + bh);
 	}
-	drw_map(drw, tabwin, 0, 0, width, height);
+	canvas.drawable = tabpreviews;
+	for (int i = 0; i < count; i++) {
+		Client *c = wintoclient(tablist[first + i]);
+		drw_setscheme(&canvas, scheme[first + i == tabindex ? SchemeSel : SchemeNorm]);
+		drw_text(&canvas, i * cell, height, cell, bh, barpad, c ? c->name : "closed window", 0);
+		drw_rect(&canvas, i * cell, 0, cell, height, 0, 1);
+	}
+	XSetWindowBackgroundPixmap(dpy, tabwin, tabpreviews);
+	XClearWindow(dpy, tabwin);
 }
 
 void
@@ -220,6 +256,8 @@ endalttab(int accept)
 	XUngrabKeyboard(dpy, CurrentTime);
 	XDestroyWindow(dpy, tabwin);
 	tabwin = None;
+	XFreePixmap(dpy, tabpreviews);
+	tabpreviews = None;
 	free(tablist);
 	tablist = NULL;
 	tabcount = 0;
@@ -234,7 +272,6 @@ endalttab(int accept)
 		focus(c);
 		arrange(selmon);
 	}
-	drw_resize(drw, sw, bh);
 	drawbars();
 }
 
@@ -244,7 +281,7 @@ alttab(const Arg *arg)
 	Client *c;
 	Monitor *m;
 	XrmQuark selected = selmon->sel ? selmon->sel->appclass : NULLQUARK;
-	XSetWindowAttributes wa = {.override_redirect = True, .event_mask = ExposureMask};
+	XSetWindowAttributes wa = {.override_redirect = True};
 
 	if (tabwin)
 		return;
@@ -280,9 +317,10 @@ alttab(const Arg *arg)
 	}
 	tabindex = tabmode >= 3 ? 0 : (arg->i < 0 ? tabcount - 1 : 1 % tabcount);
 	tabwin = XCreateWindow(dpy, root, 0, 0, 1, 1, 0, CopyFromParent,
-	                       CopyFromParent, CopyFromParent, CWOverrideRedirect|CWEventMask, &wa);
-	XMapRaised(dpy, tabwin);
+	                       CopyFromParent, CopyFromParent, CWOverrideRedirect, &wa);
+	XSetClassHint(dpy, tabwin, &(XClassHint){"dwm-switcher", "dwm-switcher"});
 	drawalttab();
+	XMapRaised(dpy, tabwin);
 }
 
 void

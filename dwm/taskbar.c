@@ -248,17 +248,11 @@ showpreview(void)
 	/* a client can disappear between querying its visual and capturing it. */
 	XSetErrorHandler(xerrordummy);
 	for (int i = 0; i < count; i++, c = nextingroup(c)) {
-		XWindowAttributes wa;
 		int start = i * cell;
 		previewitems[i] = c->win;
 		drw_text(&canvas, start, h - bh, cell - barpad, bh, barpad, c->name, 0);
-		if (!XGetWindowAttributes(dpy, c->win, &wa) || wa.map_state != IsViewable)
-			continue;
-		double scale = MAX(1.0, MAX((double)wa.width / (cell - 2 * barpad),
-		                           (double)wa.height / (h - bh - barpad)));
-		int pw = MAX(1, wa.width / scale), ph = MAX(1, wa.height / scale);
-		drw_snapshot(dpy, c->win, XRenderFindVisualFormat(dpy, wa.visual), dst,
-		             start + (cell - pw) / 2, (h - bh + barpad - ph) / 2, pw, ph, scale);
+		snapshotwindow(c->win, dst, start + barpad, barpad,
+		               cell - 2 * barpad, h - bh - barpad);
 	}
 	XSync(dpy, False);
 	XSetErrorHandler(xerror);

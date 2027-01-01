@@ -93,7 +93,7 @@ are linux-only.
 | `super+alt+arrow` | focus a neighboring window |
 | `super+page down` / `super+shift+page down` | minimize / restore |
 | `super+shift+p` / `super+ctrl+b` | toggle titlebars / status bar |
-| `alt+tab` / `alt+shift+tab` | switch windows forward / backward |
+| `alt+tab` / `alt+shift+tab` | switch windows forward / backward with frozen previews |
 | `super+w`, `ctrl+f10` or top-left corner | open the overview |
 | scroll or `page up` / `page down` | browse pages of up to 12 windows |
 | type or press `ctrl+f` in the overview | filter by title, app or workspace. `esc` clears search |

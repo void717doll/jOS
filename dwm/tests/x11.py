@@ -822,9 +822,23 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
             wait_for(lambda: third in prop(root, '_NET_CLIENT_LIST'), 'logout blocked window management')
             chord(0xff1b)
             wait_for(lambda: not menu_visible(), 'logout cancel did not release input')
+            x.XSetWindowBackground(display, third, 0xcc3311)
+            x.XClearWindow(display, third)
             key(0xffe9, True)
             key(0xff09, True)
             key(0xff09, False)
+            wait_for(lambda: find_window(b'dwm-switcher'), 'alt-tab switcher did not open')
+            switcher = find_window(b'dwm-switcher')
+            assert geometry(switcher)[3] > 100, 'missing preview area'
+            sx, sy, width, height, _ = geometry(switcher)
+            def first_preview():
+                return bar_pixel(sx + width // 6, sy + height // 2)
+            wait_for(lambda: first_preview() == 0xcc3311, "alt-tab snapshot missing")
+            x.XSetWindowBackground(display, third, 0x1166cc)
+            x.XClearWindow(display, third)
+            chord(0xff09)
+            time.sleep(0.08)
+            assert first_preview() == 0xcc3311, "alt-tab recaptured a playing window"
             x.XDestroyWindow(display, first)
             x.XFlush(display)
             key(0xffe9, False)
