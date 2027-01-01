@@ -137,8 +137,10 @@ def center(groups):
     gi.require_version('Gtk', '3.0')
     gi.require_version('Gdk', '3.0')
     from gi.repository import Gdk, GLib, Gtk
+    import dwm_theme
 
     GLib.set_prgname('dwm-notifications')
+    dwm_theme.apply()
     window = Gtk.Window(title='notifications')
     window.set_default_size(480, 520)
     window.set_position(Gtk.WindowPosition.CENTER)

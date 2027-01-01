@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import runpy
 import shutil
+import sys
 import tempfile
 
 import gi
@@ -43,6 +44,7 @@ with tempfile.TemporaryDirectory() as directory:
     ctl.write_text('#!/bin/sh\nif [ "$1" = history ]; then cat history; else echo "$*" >> actions; fi\n')
     ctl.chmod(0o755)
     GLib.idle_add(exercise)
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
     runpy.run_path(str(helper))
     assert (root / 'actions').read_text().splitlines() == ['history-rm 2', 'history-pop 1']
     assert len(json.loads((root / 'dwm/notifications-read.json').read_text())) == 2

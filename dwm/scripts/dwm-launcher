@@ -6,8 +6,10 @@ import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 from gi.repository import Gdk, Gio, GLib, Gtk
+import dwm_theme
 
 GLib.set_prgname('dwm-launcher')
+dwm_theme.apply()
 window = Gtk.Window(title='applications')
 window.set_position(Gtk.WindowPosition.CENTER)
 window.set_default_size(510, 440)
@@ -31,11 +33,6 @@ column.pack_start(label, True)
 column.add_attribute(label, 'text', 1)
 results.append_column(column)
 scroll.add(results)
-accent = Gdk.RGBA()
-if accent.parse(os.environ.get("DWM_DMENU_ACCENT", "")):
-    style = Gtk.CssProvider()
-    style.load_from_data(f"treeview:selected {{ background-color: {accent.to_string()}; }}".encode())
-    results.get_style_context().add_provider(style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 message = Gtk.Label()
 box.pack_end(message, False, False, 0)
 apps = []

@@ -104,6 +104,7 @@ static const char *dmenucmd[] = {
 #else
 static const char *dmenucmd[] = { "dwm-launcher", NULL };
 #endif
+static const char *notificationcmd[] = { "dwm-notifications", NULL };
 static const char *windowmenucmd[] = { "dwm-window-menu", dmenumon, NULL };
 static const char *scratchcmd[] = { "st", "-c", "dwm-scratchpad", NULL };
 static const char *termcmd[]  = { "st", NULL };
@@ -232,7 +233,7 @@ static const Button buttons[] = {
 	{ ClkAudio,            0,              Button3,        spawn,          SHCMD("dwm-audio-notify --outputs") },
 	{ ClkBattery,          0,              Button1,        spawn,          SHCMD("dwm-action power-profile") },
 	{ ClkBattery,          0,              Button3,        spawn,          SHCMD("dwm-battery") },
-	{ ClkNotifications,    0,              Button1,        spawn,          SHCMD("dwm-notifications") },
+	{ ClkNotifications,    0,              Button1,        spawn,          {.v = notificationcmd} },
 	{ ClkNotifications,    0,              Button2,        spawn,          SHCMD("dwm-action do-not-disturb") },
 	{ ClkClock,             0,              Button1,        spawn,          SHCMD("dwm-calendar") },
 	{ ClkClock,             0,              Button2,        spawn,          {.v = termcmd } },

@@ -2886,6 +2886,18 @@ spawn(const Arg *arg)
 	if (arg->v == dmenucmd || arg->v == windowmenucmd)
 		snprintf(dmenumon, sizeof dmenumon, "%d", selmon->num);
 	if (fork() == 0) {
+		if (arg->v == dmenucmd || arg->v == notificationcmd) {
+			XRenderColor panel[] = {
+				scheme[SchemeNorm][ColFg].color, scheme[SchemeNorm][ColBg].color,
+				scheme[SchemeNorm][ColBorder].color, scheme[SchemeSel][ColFg].color,
+				scheme[SchemeSel][ColBg].color,
+			};
+			char palette[8 * LENGTH(panel) + 1];
+			for (size_t i = 0; i < LENGTH(panel); i++)
+				snprintf(palette + 8 * i, 9, "#%02x%02x%02x ",
+				         panel[i].red >> 8, panel[i].green >> 8, panel[i].blue >> 8);
+			setenv("DWM_PALETTE", palette, 1);
+		}
 		if (arg->v == dmenucmd)
 			setenv("DWM_DMENU_ACCENT", colors[SchemeSel][ColBg], 1);
 		if (dpy)
