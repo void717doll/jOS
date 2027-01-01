@@ -27,7 +27,11 @@ results = Gtk.TreeView(headers_visible=False, enable_search=False, activate_on_s
                        can_focus=False, fixed_height_mode=True)
 column = Gtk.TreeViewColumn()
 column.set_sizing(Gtk.TreeViewColumnSizing.FIXED)
-label = Gtk.CellRendererText(ellipsize=3, height=22, xpad=9)
+icon = Gtk.CellRendererPixbuf(stock_size=Gtk.IconSize.MENU, width=30, height=22)
+column.pack_start(icon, False)
+column.add_attribute(icon, 'gicon', 3)
+column.add_attribute(icon, 'cell-background', 1)
+label = Gtk.CellRendererText(ellipsize=3, height=22, xpad=2)
 column.pack_start(label, True)
 column.add_attribute(label, 'text', 0)
 column.add_attribute(label, 'cell-background', 1)
@@ -35,6 +39,7 @@ results.append_column(column)
 scroll.add(results)
 message = Gtk.Label()
 box.pack_end(message, False, False, 0)
+theme = Gtk.IconTheme.get_default()
 favorites = sys.argv[1].split(',') if len(sys.argv) > 1 else []
 apps = []
 pinned = {}
@@ -63,7 +68,7 @@ apps = preferred + apps
 
 def update(entry):
     query = entry.get_text().strip().casefold()
-    model = Gtk.ListStore(str, str, object)
+    model = Gtk.ListStore(str, str, object, Gio.Icon)
     if query.startswith('>'):
         results.set_model(model)
         message.hide()
@@ -73,9 +78,14 @@ def update(entry):
     if query:
         matches.sort(key=lambda item: (query not in item[:2],
                                        not any(term.startswith(query) for term in item[:2])))
-    for name, _, _, app in matches:
+    for name, executable, _, app in matches:
         favorite = name in favorites
-        model.append([name if favorite else app.get_display_name(), favorite_bg if favorite else None, app])
+        image = app.get_icon()
+        if not image:
+            icon_name = 'spotify-client' if executable == 'spotify' else executable
+            image = Gio.ThemedIcon.new(icon_name if theme.has_icon(icon_name) else 'application-x-executable')
+        model.append([name if favorite else app.get_display_name(),
+                      favorite_bg if favorite else None, app, image])
     results.set_model(model)
     if matches:
         results.set_cursor(0)
