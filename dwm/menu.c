@@ -185,6 +185,14 @@ keypress(XKeyEvent *event, XIC input)
 		n = XLookupString(event, buf, sizeof buf, &key, NULL);
 	if (event->state & ControlMask) {
 		switch (key) {
+		case XK_BackSpace:
+			while (length && strchr(" \t", query[length - 1]))
+				length--;
+			while (length && !strchr(" \t", query[length - 1]))
+				length--;
+			query[length] = 0;
+			filter();
+			return;
 		case XK_v:
 			XConvertSelection(drw->dpy, XInternAtom(drw->dpy, "CLIPBOARD", False),
 			                  utf8, utf8, win, event->time);

@@ -680,11 +680,16 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 wait_for(menu_visible, 'action menu missing')
                 assert menu_window() not in prop(root, '_DWM_OVERVIEW_LIST')
                 for keysym in keys:
-                    chord(keysym)
+                    if isinstance(keysym, tuple):
+                        chord(*keysym)
+                    else:
+                        chord(keysym)
                 return picker.wait(timeout=3), picker.stdout.read()
 
             assert pick([0xff1b]) == (1, b'')
             assert pick([ord('f'), 0xff0d]) == (0, b'Focus this app\n')
+            ctrl_backspace = (0xffe3, 0xff08)
+            assert pick([ctrl_backspace, *map(ord, 'f bad  '), ctrl_backspace, 0xff0d]) == (0, b'Focus this app\n')
             assert pick([ord('z'), 0xff0d, 0xff1b]) == (1, b'')
             for button in (0, 1, 2):
                 picker = subprocess.Popen(['dusk-menu', '-l', '1', '-close'], env=env,

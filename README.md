@@ -71,7 +71,8 @@ are linux-only.
 
 `dusk-menu` reads one choice per line and prints the selection. for example,
 `printf 'one\ntwo\n' | dusk-menu -i -p pick`. type to filter, move with the
-arrow keys or ctrl+p/n, tab to complete, enter to select and esc to cancel.
+arrow keys or ctrl+p/n, ctrl+backspace to delete the previous word, tab to
+complete, enter to select and esc to cancel.
 
 ## keybinds
 
