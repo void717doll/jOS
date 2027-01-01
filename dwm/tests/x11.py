@@ -433,13 +433,28 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                 x.XChangeProperty(display, newest, x.XInternAtom(display, b'_NET_WM_ICON', 0),
                                   6, 32, 0, icon, 3)
 
-                def icon_position():
+                def icon_position(color=0xed472a):
                     image = x.XGetImage(display, root, 0, 755, 1024, 1, 0xffffffff, 2)
-                    pos = next((i for i in range(1024) if x.XGetPixel(image, i, 0) == 0xed472a), None)
+                    pos = next((i for i in range(1024) if x.XGetPixel(image, i, 0) == color), None)
                     x.XDestroyImage(image)
                     return pos
 
-                wait_for(icon_position, 'taskbar icon did not update')
+                x.XChangeProperty(display, unrelated, x.XInternAtom(display, b'_NET_WM_ICON', 0),
+                                  6, 32, 0, (W * 3)(1, 1, 0xff30dd33), 3)
+                wait_for(lambda: icon_position() and icon_position(0x30dd33), 'taskbar icons missing')
+                before = geometry(newest), geometry(unrelated)
+                pos = icon_position()
+                otherpos = icon_position(0x30dd33)
+                drag(pos + 4, 755, otherpos - pos, 0)
+                def reordered():
+                    first, second = icon_position(), icon_position(0x30dd33)
+                    return first and second and (first < second) != (pos < otherpos)
+
+                wait_for(reordered, 'drag did not change task order')
+                assert before == (geometry(newest), geometry(unrelated)), 'task drag moved windows'
+                assert focused_window() == newest
+                restart()
+                wait_for(reordered, 'restart lost task order')
                 pos = icon_position()
                 test.XTestFakeMotionEvent(display, 0, pos, 755, 0)
                 x.XFlush(display)
@@ -498,6 +513,21 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
                     x.XDestroyWindow(display, win)
                 x.XFlush(display)
             x.XChangeProperty(display, root, resource_atom, 31, 8, 0, b'', 0)
+            crowded = [window(f'window {i}', app=f'App{i}') for i in range(28)]
+            wait_for(lambda: focused_window() == crowded[-1], 'crowded bar did not settle')
+            x.XChangeProperty(display, crowded[0], x.XInternAtom(display, b'_NET_WM_ICON', 0),
+                              6, 32, 0, icon, 3)
+            test.XTestFakeMotionEvent(display, 0, 310, 755, 0)
+            test.XTestFakeButtonEvent(display, 5, True, 0)
+            test.XTestFakeButtonEvent(display, 5, False, 0)
+            x.XFlush(display)
+            wait_for(icon_position, 'scrolling did not reveal overflow tasks')
+            drag(icon_position() + 3, 755, 0, 0)
+            wait_for(lambda: focused_window() == crowded[0], 'overflow task did not activate')
+            for win in crowded:
+                x.XDestroyWindow(display, win)
+            x.XFlush(display)
+            wait_for(lambda: not prop(root, '_NET_CLIENT_LIST'), 'overflow cleanup failed')
             terminal = binpath / 'st'
             terminal.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$LAUNCH_LOG"\n')
             terminal.chmod(0o755)

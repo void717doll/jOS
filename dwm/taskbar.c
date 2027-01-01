@@ -1,4 +1,72 @@
 static Atom netwmicon;
+static Client *tasks;
+static Window pressedtask;
+static int pressx;
+
+/* task order is independent of both tiling and focus history. */
+static int
+sametask(Client *a, Client *b)
+{
+	return a == b || (a->mon == b->mon && a->group && a->group == b->group);
+}
+
+static void
+addtask(Client *c)
+{
+	Client **link = &tasks;
+	while (*link && !sametask(*link, c))
+		link = &(*link)->tasknext;
+	if (!*link)
+		link = &tasks;
+	c->tasknext = *link;
+	*link = c;
+}
+
+static void
+removetask(Client *c)
+{
+	Client **link = &tasks;
+	while (*link && *link != c)
+		link = &(*link)->tasknext;
+	if (*link)
+		*link = c->tasknext;
+	if (pressedtask == c->win)
+		pressedtask = None;
+}
+
+/* earlier restart files end after the last tab group. */
+static int
+savetasks(FILE *file)
+{
+	int end = 0;
+	if (fwrite(&end, sizeof end, 1, file) != 1)
+		return 0;
+	for (Client *c = tasks; c; c = c->tasknext)
+		if (fwrite(&c->win, sizeof c->win, 1, file) != 1)
+			return 0;
+	return 1;
+}
+
+static void
+restoretasks(FILE *file)
+{
+	Window id;
+	Client **next = &tasks;
+
+	while (*next && fread(&id, sizeof id, 1, file) == 1) {
+		Client **link = next;
+		while (*link && (*link)->win != id)
+			link = &(*link)->tasknext;
+		if (!*link)
+			continue;
+		Client *c = *link;
+		*link = c->tasknext;
+		c->tasknext = *next;
+		*next = c;
+		next = &c->tasknext;
+	}
+}
+
 static Window hoverclient, previewwin;
 static Window previewitems[4];
 static int previewcount, previewwidth;
@@ -75,30 +143,13 @@ drawtask(Client *c, int x, int w)
 {
 	int size = MAX(1, bh - 2 * barpad);
 	int selected = c->mon == selmon && c == selmon->sel;
-	char count[16];
-	int end = x + w;
+	int labelx = bh + barpad;
 
 	c->titlex = x;
 	c->titlew = w;
-	drw_setscheme(drw, scheme[selected ? SchemeSel : SchemeNorm]);
-	drw_rect(drw, x, 0, w, bh, 1, 1);
-	if (w < bh) {
-		if (w >= size && c->icon)
-			XRenderComposite(dpy, PictOpOver, c->icon, None, drw_picture(drw),
-			                 0, 0, 0, 0, x + (w - size) / 2, barpad, size, size);
-		else if (w > 4)
-			drw_rect(drw, x + w / 2 - 1, bh / 2 - 1, 2, 2, 1, 0);
+	drw_setscheme(drw, scheme[SchemeNorm]);
+	if (w < bh)
 		return;
-	}
-	if (c->groupcount > 1) {
-		snprintf(count, sizeof count, "×%d", c->groupcount);
-		int width = drw_fontset_getwidth(drw, count) + 2 * barpad;
-		if (w >= bh + width) {
-			int label = drw_fontset_getwidth(drw, c->barlabel);
-			end = MIN(end - width, x + bh + label + barpad);
-			drw_text(drw, end, 0, width, bh, barpad, count, 0);
-		}
-	}
 	if (c->icon) {
 		XRenderComposite(dpy, PictOpOver, c->icon, None, drw_picture(drw), 0, 0, 0, 0,
 		                 x + barpad, barpad, size, size);
@@ -113,10 +164,66 @@ drawtask(Client *c, int x, int w)
 			symbol = "";
 		drw_text(drw, x, 0, bh, bh, MAX(0, (bh - (int)drw_fontset_getwidth(drw, symbol)) / 2), symbol, 0);
 	}
-	if (end - x > bh + barpad)
-		drw_text(drw, x + bh, 0, end - x - bh - barpad, bh, 0, c->barlabel, 0);
-	if (c->ishidden)
+	if (w > labelx + barpad)
+		drw_text(drw, x + labelx, 0, w - labelx - barpad, bh, 0, c->barlabel, 0);
+	if (selected) {
+		drw_setscheme(drw, scheme[SchemeSel]);
+		drw_rect(drw, x + barpad, bh - 2, w - 2 * barpad, 2, 1, 1);
+	} else if (c->ishidden)
 		drw_rect(drw, x + barpad, bh - 2, size, 1, 1, 0);
+}
+
+static void
+drawtasks(Monitor *m, Client *first, int count, int x, int space)
+{
+	int slot = bh + barpad;
+	int capacity = count;
+	int more = 0;
+	Window focused = m->sel ? m->sel->win : None;
+
+	if (space / slot < count && count > 1) {
+		more = MIN(space / 2, 2 * bh);
+		capacity = MAX(1, (space - more) / slot);
+		m->pages = (count + capacity - 1) / capacity;
+		m->morex = x + space - more;
+		space -= more;
+	}
+	if (m->barfocus != focused || m->taskpage >= m->pages) {
+		int i = 0;
+		m->taskpage = 0;
+		for (Client *c = first; c; c = c->barnext, i++)
+			if (c == m->sel)
+				m->taskpage = i / capacity;
+		m->barfocus = focused;
+	}
+	if (m->pages > 1) {
+		char page[32];
+		snprintf(page, sizeof page, "%d/%d", m->taskpage + 1, m->pages);
+		drw_text(drw, m->morex, 0, more, bh, barpad, page, 0);
+	}
+	int skip = m->taskpage * capacity;
+	for (int i = 0; i < skip; i++)
+		first = first->barnext;
+	int visible = MIN(capacity, count - skip);
+	int share = space / visible, spare = 0, longlabels = 0;
+	Client *c = first;
+	for (int i = 0; i < visible; i++, c = c->barnext) {
+		c->titlew = bh + 3 * barpad + drw_fontset_getwidth(drw, c->barlabel);
+		if (c->titlew < share)
+			spare += share - c->titlew;
+		else
+			longlabels++;
+	}
+	if (longlabels)
+		share += spare / longlabels;
+	c = first;
+	for (int i = 0; i < visible; i++, c = c->barnext) {
+		int width = MIN(c->titlew, share);
+		if (share < 3 * bh)
+			width = MIN(slot, share);
+		drawtask(c, x, width);
+		x += width;
+	}
 }
 
 static void
@@ -136,6 +243,45 @@ focustask(Client *c)
 	setclientstate(c, NormalState);
 	focus(c);
 	arrange(c->mon);
+}
+
+static void
+taskrelease(XEvent *e)
+{
+	XButtonEvent *ev = &e->xbutton;
+	if (!pressedtask || ev->button != Button1)
+		return;
+	Client *c = wintoclient(pressedtask);
+	pressedtask = None;
+	if (!c || ev->window != c->mon->barwin || ev->y < 0 || ev->y >= bh)
+		return;
+	Client *target = taskat(c->mon, ev->x);
+	if (!target)
+		return;
+	if (sametask(c, target)) {
+		if (abs(ev->x - pressx) <= 5)
+			focustask(c == selmon->sel && c->groupcount > 1 ? nextingroup(c) : c);
+		return;
+	}
+
+	Client *moved = NULL, **tail = &moved, **link = &tasks;
+	while (*link) {
+		Client *item = *link;
+		if (!sametask(c, item)) {
+			link = &item->tasknext;
+			continue;
+		}
+		*link = item->tasknext;
+		*tail = item;
+		tail = &item->tasknext;
+	}
+	for (link = &tasks; *link && !sametask(*link, target); link = &(*link)->tasknext);
+	if (ev->x > pressx)
+		while (*link && sametask(*link, target))
+			link = &(*link)->tasknext;
+	*tail = *link;
+	*link = moved;
+	drawbar(c->mon);
 }
 
 static void

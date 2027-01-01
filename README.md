@@ -9,9 +9,11 @@ why dwm? idk. lol.
 
 - **overview** — hit the top-left hot corner, type to search, or click a workspace
   to filter. close windows straight from their previews. thumbnails stay frozen
-  while videos keep playing.
+  while videos keep playing. only the active tab appears in each group.
 - **taskbar** — the active workspace is underlined. apps share an icon and count
-  per workspace. click to cycle or right-click for the group menu.
+  per workspace. drag to reorder, click to cycle or right-click for the group menu.
+  labels collapse to icons when space runs out. scroll over the apps or click
+  the page number to see more.
   hover for up to four previews. click a preview to focus it or middle-click to close it.
 - **tabs** — dwm groups windows from different apps in one frame. groups survive a dwm restart.
 - **window swallowing** — on linux, a graphical child with a reported pid takes the focused, ungrouped st window’s place. close it to return to the shell.

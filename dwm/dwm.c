@@ -149,7 +149,7 @@ struct Client {
 	const char *barlabel;
 	unsigned int tags;
 	int isfixed, isfloating, isurgent, neverfocus, oldstate, isfullscreen;
-	Client *groupnext;
+	Client *groupnext, *tasknext, *barnext;
 	Client *next;
 	Client *snext;
 	Monitor *mon;
@@ -193,7 +193,8 @@ struct Monitor {
 	Client *sel;
 	Client *stack;
 	Monitor *next;
-	Window barwin, cornerwin;
+	Window barwin, cornerwin, barfocus;
+	int taskpage, pages, morex;
 	const Layout *lt[2];
 };
 
@@ -261,6 +262,7 @@ static void attach(Client *c);
 static void attachstack(Client *c);
 static void bsptile(Monitor *m);
 static void buttonpress(XEvent *e);
+static void taskrelease(XEvent *e);
 static void checkotherwm(void);
 static void cleanup(void);
 static void cleanupmon(Monitor *mon);
@@ -392,6 +394,7 @@ static int (*xerrorxlib)(Display *, XErrorEvent *);
 static unsigned int numlockmask = 0;
 static void (*handler[LASTEvent]) (XEvent *) = {
 	[ButtonPress] = buttonpress,
+	[ButtonRelease] = taskrelease,
 	[ClientMessage] = clientmessage,
 	[ConfigureRequest] = configurerequest,
 	[ConfigureNotify] = configurenotify,
@@ -691,14 +694,22 @@ buttonpress(XEvent *e)
 				click = ClkNotifications;
 		} else {
 			click = ClkWinTitle;
+			if (selmon->pages > 1 && (ev->x >= selmon->morex ||
+			    ev->button == Button4 || ev->button == Button5)) {
+				int step = ev->button == Button4 || ev->button == Button3 ? -1 : 1;
+				selmon->taskpage = (selmon->taskpage + step + selmon->pages) % selmon->pages;
+				drawbar(selmon);
+				return;
+			}
 			if ((c = taskat(selmon, ev->x))) {
-				if (c->groupcount > 1) {
-					if (ev->button == Button3) {
-						groupmenu(c);
-						return;
-					}
-					if (ev->button == Button1 && c == selmon->sel)
-						c = nextingroup(c);
+				if (ev->button == Button1) {
+					pressedtask = c->win;
+					pressx = ev->x;
+					return;
+				}
+				if (c->groupcount > 1 && ev->button == Button3) {
+					groupmenu(c);
+					return;
 				}
 				focustask(c);
 			}
@@ -1156,6 +1167,7 @@ drawbar(Monitor *m)
 	int stw = m == systraytomon(NULL) ? getsystraywidth() : 0;
 	unsigned int i, occ = 0, urg = 0, n = 0;
 	Client *c, *leader, *groups[64] = {0};
+	Client *first = NULL, **tail = &first;
 
 	for (c = m->clients; c; c = c->next) {
 		c->titlew = c->groupcount = 0;
@@ -1170,7 +1182,9 @@ drawbar(Monitor *m)
 		statusbar(m->ww - tw - stw, 1);
 	}
 
-	for (c = m->clients; c; c = c->next) {
+	for (c = tasks; c; c = c->tasknext) {
+		if (c->mon != m)
+			continue;
 		occ |= c->tags;
 		if (c->isurgent)
 			urg |= c->tags;
@@ -1189,18 +1203,21 @@ drawbar(Monitor *m)
 			}
 		}
 		if (++leader->groupcount == 1) {
+			*tail = leader;
+			tail = &leader->barnext;
 			leader->barlabel = leader->name;
 			n++;
 		}
 	}
-	for (c = m->clients; c; c = c->next) {
+	*tail = NULL;
+	for (c = first; c; c = c->barnext) {
 		if (c->groupcount < 2)
 			continue;
 		const char *label = XrmQuarkToString(c->group);
 		if (!strcmp(label, "St"))
 			label = "st";
 		snprintf(c->grouplabel, sizeof c->grouplabel, "%.110s (%d)", label, c->groupcount);
-		c->barlabel = label;
+		c->barlabel = c->grouplabel;
 	}
 	x = 0;
 	for (i = 0; i < LENGTH(tags); i++) {
@@ -1219,17 +1236,13 @@ drawbar(Monitor *m)
 	drw_text(drw, x, 0, lw, bh, barpad, m->ltsymbol, 0);
 	x += lw;
 
+	m->pages = 1;
 	w = m->ww - tw - stw - x;
 	if (w > 0) {
 		drw_setscheme(drw, scheme[SchemeNorm]);
 		drw_rect(drw, x, 0, w, bh, 1, 1);
-		int width = n ? MIN(8 * bh, w / (int)n) : 0;
-		for (c = m->clients; c && width; c = c->next) {
-			if (!c->barlabel)
-				continue;
-			drawtask(c, x, width);
-			x += width;
-		}
+		if (n)
+			drawtasks(m, first, n, x, w);
 	}
 	if (systray)
 		resizebarwin(m);
@@ -1615,6 +1628,7 @@ manage(Window w, XWindowAttributes *wa, const SavedWindow *saved)
 	updateclientdesktop(c);
 
 	XSelectInput(dpy, w, FocusChangeMask|PropertyChangeMask|StructureNotifyMask|PointerMotionMask);
+	addtask(c);
 	c->bw = borderpx;
 	createtitlebar(c);
 	c->y -= titleheight(c);
@@ -2385,7 +2399,7 @@ restart(const Arg *arg)
 				goto failed;
 		}
 	}
-	if (!savetabs(file) || fflush(file) || fseek(file, 0, SEEK_SET) ||
+	if (!savetabs(file) || !savetasks(file) || fflush(file) || fseek(file, 0, SEEK_SET) ||
 	    fcntl(fileno(file), F_SETFD, 0) < 0 ||
 	    fcntl(ConnectionNumber(dpy), F_SETFD, FD_CLOEXEC) < 0)
 		goto failed;
@@ -2416,6 +2430,7 @@ restoresession(FILE *file)
 	while (fread(&state, sizeof state, 1, file) == 1) {
 		if (state.count == -1) {
 			restoretabs(file);
+			restoretasks(file);
 			break;
 		}
 		if (state.count < 0 || state.count > 65535)
@@ -3122,6 +3137,7 @@ unmanage(Client *c, int destroyed)
 	if (c->tabs)
 		removetab(c, destroyed);
 	hidepreview();
+	removetask(c);
 	if (c->icon)
 		XRenderFreePicture(dpy, c->icon);
 	dismisspopups(c->win);
@@ -3186,7 +3202,7 @@ updatebars(void)
 	XSetWindowAttributes wa = {
 		.override_redirect = True,
 		.background_pixmap = ParentRelative,
-		.event_mask = ButtonPressMask|ExposureMask|PointerMotionMask|LeaveWindowMask
+		.event_mask = BUTTONMASK|ExposureMask|PointerMotionMask|LeaveWindowMask
 	};
 	XSetWindowAttributes cornerattrs = {.override_redirect = True, .event_mask = PointerMotionMask};
 	XClassHint ch = {"dwm", "dwm"};
