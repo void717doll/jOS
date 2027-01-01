@@ -1,9 +1,5 @@
 /* See LICENSE file for copyright and license details. */
 
-typedef struct {
-	Cursor cursor;
-} Cur;
-
 typedef struct Fnt {
 	Display *dpy;
 	unsigned int h;
@@ -21,7 +17,7 @@ typedef struct {
 	int screen;
 	Window root;
 	Drawable drawable;
-	Picture picture;
+	XftDraw *xft;
 	GC gc;
 	Clr *scheme;
 	Fnt *fonts;
@@ -29,9 +25,9 @@ typedef struct {
 
 /* Drawable abstraction */
 Drw *drw_create(Display *dpy, int screen, Window win, unsigned int w, unsigned int h);
+Drw drw_canvas(Drw *base, Drawable drawable);
 void drw_resize(Drw *drw, unsigned int w, unsigned int h);
 void drw_free(Drw *drw);
-Picture drw_picture(Drw *drw);
 void drw_snapshot(Display *dpy, Window win, XRenderPictFormat *format, Picture dst,
                   int x, int y, int w, int h, double scale);
 
@@ -39,21 +35,13 @@ void drw_snapshot(Display *dpy, Window win, XRenderPictFormat *format, Picture d
 Fnt *drw_fontset_create(Drw* drw, const char *fonts[], size_t fontcount);
 void drw_fontset_free(Fnt* set);
 unsigned int drw_fontset_getwidth(Drw *drw, const char *text);
-unsigned int drw_fontset_getwidth_clamp(Drw *drw, const char *text, unsigned int n);
-void drw_font_getexts(Fnt *font, const char *text, unsigned int len, unsigned int *w, unsigned int *h);
+void drw_setfontset(Drw *drw, Fnt *set);
 
 /* Colorscheme abstraction */
 void drw_clr_create(Drw *drw, Clr *dest, const char *clrname);
 void drw_clr_free(Drw *drw, Clr *c);
 Clr *drw_scm_create(Drw *drw, const char *clrnames[], size_t clrcount);
 void drw_scm_free(Drw *drw, Clr *scm, size_t clrcount);
-
-/* Cursor abstraction */
-Cur *drw_cur_create(Drw *drw, int shape);
-void drw_cur_free(Drw *drw, Cur *cursor);
-
-/* Drawing context manipulation */
-void drw_setfontset(Drw *drw, Fnt *set);
 void drw_setscheme(Drw *drw, Clr *scm);
 
 /* Drawing functions */

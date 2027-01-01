@@ -648,8 +648,7 @@ main(int argc, char **argv)
 	}
 	normal = drw_scm_create(drw, titlecolors[0], 3);
 	selected = drw_scm_create(drw, titlecolors[1], 3);
-	buffer = XRenderCreatePicture(dpy, drw->drawable,
-	         XRenderFindVisualFormat(dpy, DefaultVisual(dpy, screen)), 0, NULL);
+	buffer = XftDrawPicture(drw->xft);
 	signal(SIGALRM, stalled);
 	alarm(5);
 	XMapRaised(dpy, overlay);

@@ -36,7 +36,7 @@ createtitlebar(Client *c)
 	c->titlebar = XCreateWindow(dpy, root, c->x, c->y, MAX(1, c->w), MAX(1, c->h),
 		c->bw, DefaultDepth(dpy, screen), CopyFromParent, DefaultVisual(dpy, screen),
 		CWOverrideRedirect|CWEventMask|CWBackPixel, &attributes);
-	XDefineCursor(dpy, c->titlebar, cursor[CurNormal]->cursor);
+	XDefineCursor(dpy, c->titlebar, cursor[CurNormal]);
 }
 
 static void
@@ -211,37 +211,37 @@ drawalttab(void)
 	int cell = MIN(300, selmon->ww / slots);
 	int width = count * cell;
 	int height = MAX(1, MIN(cell * 9 / 16, selmon->wh - bh));
-	Drw canvas = *drw;
 
-	if (!tabpreviews || first != tabfirst || width != tabwidth || height != tabheight) {
+	int capture = !tabpreviews || first != tabfirst || width != tabwidth || height != tabheight;
+	if (capture) {
 		if (tabpreviews)
 			XFreePixmap(dpy, tabpreviews);
 		tabfirst = first;
 		tabwidth = width;
 		tabheight = height;
 		tabpreviews = XCreatePixmap(dpy, root, width, height + bh, DefaultDepth(dpy, screen));
-		canvas.drawable = tabpreviews;
+	}
+	Drw canvas = drw_canvas(drw, tabpreviews);
+	if (capture) {
 		drw_setscheme(&canvas, scheme[SchemeNorm]);
 		drw_rect(&canvas, 0, 0, width, height + bh, 1, 1);
-		Picture dst = XRenderCreatePicture(dpy, tabpreviews,
-		              XRenderFindVisualFormat(dpy, DefaultVisual(dpy, screen)), 0, NULL);
+		Picture dst = XftDrawPicture(canvas.xft);
 		XSetErrorHandler(xerrordummy);
 		for (int i = 0; i < count; i++)
 			snapshotwindow(tablist[first + i], dst, i * cell + barpad, barpad,
 			               MAX(1, cell - 2 * barpad), MAX(1, height - 2 * barpad));
 		XSync(dpy, False);
 		XSetErrorHandler(xerror);
-		XRenderFreePicture(dpy, dst);
 		XMoveResizeWindow(dpy, tabwin, selmon->wx + (selmon->ww - width) / 2,
 		                  selmon->wy + (selmon->wh - height - bh) / 2, width, height + bh);
 	}
-	canvas.drawable = tabpreviews;
 	for (int i = 0; i < count; i++) {
 		Client *c = wintoclient(tablist[first + i]);
 		drw_setscheme(&canvas, scheme[first + i == tabindex ? SchemeSel : SchemeNorm]);
 		drw_text(&canvas, i * cell, height, cell, bh, barpad, c ? c->name : "closed window", 0);
 		drw_rect(&canvas, i * cell, 0, cell, height, 0, 1);
 	}
+	XftDrawDestroy(canvas.xft);
 	XSetWindowBackgroundPixmap(dpy, tabwin, tabpreviews);
 	XClearWindow(dpy, tabwin);
 }

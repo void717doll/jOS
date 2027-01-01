@@ -422,7 +422,7 @@ static struct timespec lastkey;
 static Monitor *closing;
 static XrmQuark closinggroup;
 static int refocus;
-static Cur *cursor[CurLast];
+static Cursor cursor[CurLast];
 static Cursor edgecursors[8];
 static const int resizeedges[] = {EdgeLeft, EdgeRight, EdgeTop, EdgeBottom,
 	EdgeLeft|EdgeTop, EdgeRight|EdgeTop, EdgeLeft|EdgeBottom, EdgeRight|EdgeBottom};
@@ -761,7 +761,7 @@ cleanup(void)
 	while (mons)
 		cleanupmon(mons);
 	for (i = 0; i < CurLast; i++)
-		drw_cur_free(drw, cursor[i]);
+		XFreeCursor(dpy, cursor[i]);
 	for (i = 0; i < LENGTH(edgecursors); i++)
 		XFreeCursor(dpy, edgecursors[i]);
 	for (i = 0; i < LENGTH(colors); i++)
@@ -1834,7 +1834,7 @@ movemouse(const Arg *arg)
 	ocx = c->x;
 	ocy = c->y;
 	if (XGrabPointer(dpy, root, False, MOUSEMASK, GrabModeAsync, GrabModeAsync,
-			 None, cursor[CurMove]->cursor, CurrentTime) != GrabSuccess)
+			 None, cursor[CurMove], CurrentTime) != GrabSuccess)
 		return;
 	if (title) {
 		x = title->x_root;
@@ -2138,7 +2138,7 @@ resizemouse(const Arg *arg)
 	minh = 30 + titleheight(c);
 	edges = arg && arg->i ? arg->i : EdgeRight|EdgeBottom;
 	tiled = arg && arg->i && !c->isfloating && c->mon->lt[c->mon->sellt]->arrange;
-	dragcursor = cursor[CurResize]->cursor;
+	dragcursor = cursor[CurResize];
 	if (arg && arg->i)
 		for (unsigned int i = 0; i < LENGTH(resizeedges); i++)
 			if (resizeedges[i] == edges)
@@ -2813,9 +2813,9 @@ setup(int restoring)
 		for (i = 0; i < LENGTH(shapes); i++)
 			edgecursors[i] = XCreateFontCursor(dpy, shapes[i]);
 	}
-	cursor[CurNormal] = drw_cur_create(drw, XC_left_ptr);
-	cursor[CurResize] = drw_cur_create(drw, XC_sizing);
-	cursor[CurMove] = drw_cur_create(drw, XC_fleur);
+	cursor[CurNormal] = XCreateFontCursor(dpy, XC_left_ptr);
+	cursor[CurResize] = XCreateFontCursor(dpy, XC_sizing);
+	cursor[CurMove] = XCreateFontCursor(dpy, XC_fleur);
 	/* init appearance */
 	scheme = ecalloc(LENGTH(colors), sizeof(Clr *));
 	for (i = 0; i < LENGTH(colors); i++)
@@ -2848,7 +2848,7 @@ setup(int restoring)
 		XDeleteProperty(dpy, root, overviewclients);
 	}
 	/* select events */
-	wa.cursor = cursor[CurNormal]->cursor;
+	wa.cursor = cursor[CurNormal];
 	wa.event_mask = KeyReleaseMask|SubstructureRedirectMask|SubstructureNotifyMask
 		|ButtonPressMask|PointerMotionMask|EnterWindowMask
 		|LeaveWindowMask|StructureNotifyMask|PropertyChangeMask;
@@ -3220,7 +3220,7 @@ updatebars(void)
 		m->barwin = XCreateWindow(dpy, root, m->wx, m->by, w, bh, 0, DefaultDepth(dpy, screen),
 					  CopyFromParent, DefaultVisual(dpy, screen),
 					  CWOverrideRedirect|CWBackPixmap|CWEventMask, &wa);
-		XDefineCursor(dpy, m->barwin, cursor[CurNormal]->cursor);
+		XDefineCursor(dpy, m->barwin, cursor[CurNormal]);
 		if (systray && m == systraytomon(NULL))
 			XMapRaised(dpy, systray->win);
 		XMapRaised(dpy, m->barwin);

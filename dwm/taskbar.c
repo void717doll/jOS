@@ -95,7 +95,7 @@ drawtask(Client *c, int x, int w)
 	}
 	int left = x + MAX(0, (w - size - badge) / 2);
 	if (c->icon) {
-		XRenderComposite(dpy, PictOpOver, c->icon, None, drw_picture(drw), 0, 0, 0, 0,
+		XRenderComposite(dpy, PictOpOver, c->icon, None, XftDrawPicture(drw->xft), 0, 0, 0, 0,
 		                 left, (bh - size) / 2, size, size);
 	} else {
 		const char *name = c->appclass ? XrmQuarkToString(c->appclass) : "";
@@ -238,12 +238,10 @@ showpreview(void)
 	int x = m->wx + c->titlex + (c->titlew - w) / 2;
 	int y = m->topbar ? m->by + bh + barpad : m->by - h - barpad - 2;
 	x = MAX(m->wx, MIN(x, m->wx + m->ww - w - 2));
-	Drw canvas = *drw;
-	canvas.drawable = XCreatePixmap(dpy, root, w, h, DefaultDepth(dpy, screen));
+	Drw canvas = drw_canvas(drw, XCreatePixmap(dpy, root, w, h, DefaultDepth(dpy, screen)));
 	drw_setscheme(&canvas, scheme[SchemeNorm]);
 	drw_rect(&canvas, 0, 0, w, h, 1, 1);
-	Picture dst = XRenderCreatePicture(dpy, canvas.drawable,
-	              XRenderFindVisualFormat(dpy, DefaultVisual(dpy, screen)), 0, NULL);
+	Picture dst = XftDrawPicture(canvas.xft);
 
 	/* a client can disappear between querying its visual and capturing it. */
 	XSetErrorHandler(xerrordummy);
@@ -256,7 +254,7 @@ showpreview(void)
 	}
 	XSync(dpy, False);
 	XSetErrorHandler(xerror);
-	XRenderFreePicture(dpy, dst);
+	XftDrawDestroy(canvas.xft);
 	XSetWindowAttributes attrs = {.override_redirect = True, .background_pixmap = canvas.drawable,
 	                             .event_mask = ButtonPressMask|EnterWindowMask|LeaveWindowMask,
 	                             .border_pixel = scheme[SchemeNorm][ColBorder].pixel};

@@ -686,7 +686,7 @@ main(void)
 		int centerbinding = 0, colorbinding = 0;
 		for (size_t i = 0; i < LENGTH(keys); i++) {
 			if (keys[i].mod == (MODKEY|ShiftMask) && keys[i].keysym == XK_k) {
-				assert(keys[i].func == spawn && !strcmp(((const char **)keys[i].arg.v)[2], "col"));
+				assert(keys[i].func == spawn && !strcmp(((const char **)keys[i].arg.v)[0], "col"));
 				colorbinding++;
 			}
 			if (keys[i].mod == (MODKEY|ShiftMask) && keys[i].keysym == XK_c) {
@@ -789,11 +789,10 @@ main(void)
 		centerfloating(NULL);
 		assert(c.x == m.wx + (m.ww - WIDTH(&c)) / 2 && c.y == m.wy + (m.wh - HEIGHT(&c)) / 2);
 		{
-			Cur pointer = {0};
 			Fnt font = {.h = 24};
 			Drw drawing = {.fonts = &font};
 			drw = &drawing;
-			cursor[CurMove] = cursor[CurResize] = &pointer;
+			cursor[CurMove] = cursor[CurResize] = None;
 			c.isfloating = 1;
 			c.x = -800; c.y = 200; c.w = 400; c.h = 300;
 			pointerx = -600; pointery = 250;
@@ -964,13 +963,12 @@ main(void)
 		Clr selectedcolors[3] = {[ColBorder] = {.pixel = 88}};
 		Clr *frameschemes[LENGTH(colors)] = {0};
 		Clr **previousscheme = scheme;
-		Cur normal = {0};
 		_XPrivDisplay display = calloc(1, sizeof *display);
 		Screen screeninfo = {.root_depth = 24};
 		display->screens = &screeninfo;
 		dpy = (Display *)display;
 		drw = &drawing;
-		cursor[CurNormal] = &normal;
+		cursor[CurNormal] = None;
 		titlescheme[0] = titlescheme[1] = titlecolorset;
 		frameschemes[SchemeNorm] = normalcolors;
 		frameschemes[SchemeSel] = selectedcolors;
@@ -1058,7 +1056,7 @@ main(void)
 		handlecount = 0;
 		c.neverfocus = 1;
 		m.sel = &c;
-		cursor[CurMove] = &normal;
+		cursor[CurMove] = None;
 		for (size_t layout = 0; layout < LENGTH(layouts); layout++) {
 			m.lt[0] = &layouts[layout];
 			for (int floating = 0; floating <= 1; floating++) {
@@ -1085,7 +1083,7 @@ main(void)
 			}
 		}
 		m.lt[0] = &layouts[1];
-		cursor[CurResize] = &normal;
+		cursor[CurResize] = None;
 		c.isfloating = 0;
 		for (int visible = 0; visible <= 1; visible++) {
 			if (titles != visible)
@@ -1148,7 +1146,7 @@ main(void)
 		resizeclient(&c, 10, 20, 300, 232);
 		/* shrinking from the top keeps the bottom fixed, including the blank bar. */
 		handlecount = 0;
-		cursor[CurResize] = &normal;
+		cursor[CurResize] = None;
 		pointerx = motionx = 100;
 		pointery = 20; motiony = 500;
 		mouseevent = 0;
