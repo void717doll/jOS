@@ -161,7 +161,7 @@ static void (*handler[LASTEvent]) (const XEvent *) = {
 	[MapRequest] = maprequest,
 	[PropertyNotify] = propertynotify,
 };
-static int bh, obh, wx, wy, ww, wh;
+static int bh, wx, wy, ww, wh;
 static int hoverx = -1, hovery = -1;
 static unsigned int numlockmask;
 static Bool running = True, nextfocus, doinitspawn = True,
@@ -296,6 +296,12 @@ clientmessage(const XEvent *e)
 	}
 }
 
+static int
+barheight(void)
+{
+	return (groupmode && nclients < 2) || wh <= dc.h ? 0 : dc.h;
+}
+
 void
 configurenotify(const XEvent *e)
 {
@@ -308,14 +314,7 @@ configurenotify(const XEvent *e)
 		dc.drawable = XCreatePixmap(dpy, root, ww, wh,
 		              DefaultDepth(dpy, screen));
 
-		if (!obh && (wh <= bh)) {
-			obh = bh;
-			bh = 0;
-		} else if (!bh && (wh > obh)) {
-			bh = obh;
-			obh = 0;
-		}
-
+		bh = barheight();
 		for (int c = 0; c < nclients; c++)
 			resize(c, ww, wh - bh);
 		drawbar();
@@ -843,6 +842,11 @@ manage(Window w)
 		c->win = w;
 
 		nclients++;
+		if (bh != barheight()) {
+			bh = barheight();
+			for (i = 0; i < nclients - 1; i++)
+				resize(i, ww, wh - bh);
+		}
 		clients = erealloc(clients, sizeof(Client *) * nclients);
 
 		if(npisrelative) {
@@ -1286,6 +1290,7 @@ unmanage(int c)
 		nclients--;
 	}
 
+	bh = barheight();
 	if (nclients <= 0) {
 		lastsel = sel = -1;
 
