@@ -19,7 +19,7 @@ def stamp(path):
 
 def launch(stream):
     os.dup2(stream.fileno(), 0)
-    os.execvp('dusk-menu', ['dusk-menu', '--apps', '-l', '8'])
+    os.execvp('dusk-menu', ['dusk-menu', '--apps'])
 
 
 key = repr((stamp(__file__), favorites, roots, [stamp(root + '/applications') for root in roots],

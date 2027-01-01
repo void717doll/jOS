@@ -11,14 +11,14 @@
 #include "util.h"
 #include "appearance.h"
 
-enum { Icon = 16, Pad = 6 };
+enum { Icon = 16, Pad = 6, MaxRows = 8 };
 typedef struct {
 	char *label, *terms, *target;
 	unsigned char *pixels;
 } Item;
 
 static Item *items, **matches;
-static int count, found, current, first, lines = 10, row, width;
+static int count, found, current, first, lines = MaxRows, row, width;
 static int apps, insensitive, closable;
 static char query[1024], *prompt = "";
 static Drw *drw;
@@ -288,8 +288,9 @@ main(int argc, char **argv)
 	if (!drw_fontset_create(drw, fonts, 1))
 		die("cannot load fonts");
 	row = drw->fonts->h + 4;
+	lines = MIN(lines, MaxRows);
 	lines = MAX(1, MIN(lines, MIN(count, h / row - 2)));
-	width = MIN(w, apps ? 420 : 540);
+	width = MIN(w, 420);
 	drw_resize(drw, width, (lines + 1) * row);
 	if (palette && sscanf(palette, "%7s %7s %7s %7s %7s", colors[0], colors[1],
 	                      colors[2], colors[3], colors[4]) == 5) {
