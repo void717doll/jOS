@@ -17,9 +17,12 @@ def stamp(path):
         return 0
 
 
+command = ['dusk-menu', '--apps']
+
+
 def launch(stream):
     os.dup2(stream.fileno(), 0)
-    os.execvp('dusk-menu', ['dusk-menu', '--apps'])
+    os.execvp(command[0], command)
 
 
 key = repr((stamp(__file__), favorites, roots, [stamp(root + '/applications') for root in roots],
@@ -28,10 +31,11 @@ try:
     with open(cache, 'rb', buffering=0) as saved:
         if time.time() - os.fstat(saved.fileno()).st_mtime < 300 and saved.read(len(key)) == key:
             launch(saved)
-except FileNotFoundError:
+except OSError:
     pass
 
 import shutil
+import subprocess
 import tempfile
 import gi
 gi.require_version('GdkPixbuf', '2.0')
@@ -86,20 +90,34 @@ for app in Gio.AppInfo.get_all():
 apps.sort(key=lambda item: item[0].casefold())
 preferred = [(name, name, pinned.get(name)) for name in favorites if name in pinned or shutil.which(name)]
 
-os.makedirs(os.path.dirname(cache), exist_ok=True)
-with tempfile.NamedTemporaryFile(dir=os.path.dirname(cache), delete=False) as output:
-    output.write(key)
-    for label, executable, app in preferred + apps:
-        terms = [label, executable]
-        if app:
-            terms.extend([app.get_display_name(), *(app.get_keywords() or [])])
-        target = app.get_filename() if app else executable
-        record = '\t'.join([label, ' '.join(terms), target])
-        if record.count('\t') != 2 or '\n' in record or '\r' in record:
-            continue
-        # each record ends with one fixed-size rgba icon.
-        output.write(record.encode() + b'\n')
-        output.write(pixels(app, executable))
-    output.seek(len(key))
-    os.replace(output.name, cache)
-    launch(output)
+records = bytearray()
+for label, executable, app in preferred + apps:
+    terms = [label, executable]
+    if app:
+        terms.extend([app.get_display_name(), *(app.get_keywords() or [])])
+    target = app.get_filename() if app else executable
+    record = '\t'.join([label, ' '.join(terms), target])
+    if record.count('\t') != 2 or '\n' in record or '\r' in record:
+        continue
+    # each record ends with one fixed-size rgba icon.
+    records.extend(record.encode() + b'\n')
+    records.extend(pixels(app, executable))
+
+temporary = None
+try:
+    os.makedirs(os.path.dirname(cache), exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=os.path.dirname(cache), delete=False) as output:
+        temporary = output.name
+        output.write(key)
+        output.write(records)
+        output.seek(len(key))
+        os.replace(temporary, cache)
+        temporary = None
+        launch(output)
+except OSError:
+    if temporary:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+    sys.exit(subprocess.run(command, input=records).returncode)

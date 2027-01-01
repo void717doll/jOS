@@ -22,6 +22,13 @@ with tempfile.TemporaryDirectory(prefix='dwm-helpers-') as directory:
     env = dict(os.environ, HOME=str(root), XDG_CONFIG_HOME=str(root / 'config'),
                PATH=f'{bindir}:/usr/bin:/bin', TRACE=str(trace), DWM_WALLPAPER='/missing-wallpaper',
                DWM_WALLS_DIR=str(root / 'Pictures/walls'))
+    blocked = root / 'blocked-cache'
+    blocked.touch()
+    script(bindir / 'dusk-menu', 'test "$1" = --apps; cat > "$TRACE.apps"')
+    subprocess.run([project / 'scripts/dwm-launcher', 'sh'], check=True,
+                   env=dict(env, XDG_CACHE_HOME=str(blocked), XDG_DATA_DIRS=str(root)))
+    assert (root / 'trace.apps').read_bytes().startswith(b'sh\t')
+
     script(bindir / 'nmcli', r'''
 [ "${FAILED:-no}" = no ] || exit 1
 case "$*" in
