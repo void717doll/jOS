@@ -10,7 +10,7 @@ why dwm? idk. lol.
 - **overview** — hit the top-left hot corner, type to search, or click a workspace
   to filter. close windows straight from their previews. thumbnails stay frozen
   while videos keep playing. only the active tab appears in each group.
-- **taskbar** — the active workspace is underlined. apps share an icon and count
+- **taskbar** — the active workspace and focused app are highlighted. apps share an icon and count
   per workspace. click to cycle or right-click for the group menu.
   scroll over the icons or click the page number to see more apps.
   hover for titles and up to four previews. click a preview to focus it or middle-click to close it.
@@ -97,8 +97,8 @@ are linux-only.
 | scroll or `page up` / `page down` | browse pages of up to 12 windows |
 | type or press `ctrl+f` in the overview | filter by title, app or workspace. `esc` clears search |
 | `ctrl+q`, middle-click or `×` in either view | close one window or confirm closing a group in the list |
-| `super+1`–`9` | switch workspace |
-| `super+shift+1`–`9` | move the focused window to a workspace |
+| `super+1`–`5` | switch workspace (i, ii, iii, iv, v) |
+| `super+shift+1`–`5` | move the focused window to a workspace |
 | `super+shift+=` / `super+shift+-` | group windows into tabs / detach a tab |
 | `ctrl+tab` / `ctrl+shift+tab` | next / previous tab |
 | `ctrl+1`–`9`, `ctrl+0` | select tabs 1–10 |

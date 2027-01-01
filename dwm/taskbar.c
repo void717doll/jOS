@@ -8,7 +8,7 @@ static long long hoverdeadline;
 static int
 tagwidth(int i)
 {
-	return drw_fontset_getwidth(drw, tags[i]) + 2 * barpad;
+	return TEXTW(tags[i]);
 }
 
 static Client *
@@ -82,9 +82,11 @@ drawtask(Client *c, int x, int w)
 
 	c->titlex = x;
 	c->titlew = w;
-	drw_setscheme(drw, scheme[SchemeNorm]);
 	if (w < bh)
 		return;
+	drw_setscheme(drw, scheme[selected ? SchemeSel : SchemeNorm]);
+	if (selected)
+		drw_rect(drw, x, 0, w, bh, 1, 1);
 	if (c->groupcount > 1) {
 		snprintf(count, sizeof count, "%d", c->groupcount);
 		drw_setfontset(drw, countfont);
@@ -112,17 +114,14 @@ drawtask(Client *c, int x, int w)
 		drw_text(drw, MIN(left + size, x + w - badge), 0, badge, countfont->h, 2, count, 0);
 		drw_setfontset(drw, regular);
 	}
-	if (selected) {
-		drw_setscheme(drw, scheme[SchemeSel]);
-		drw_rect(drw, x + barpad, bh - 2, w - 2 * barpad, 2, 1, 1);
-	} else if (c->ishidden)
+	if (c->ishidden)
 		drw_rect(drw, x + barpad, bh - 2, size, 1, 1, 0);
 }
 
 static void
 drawtasks(Monitor *m, Client *first, int count, int x, int space)
 {
-	int slot = bh + 3 * barpad;
+	int slot = bh + lrpad;
 	int capacity = count;
 	int more = 0;
 	Window focused = m->sel ? m->sel->win : None;

@@ -295,7 +295,7 @@ main(void)
 	Monitor monitor = {.lt = {&layouts[0]}};
 	Client client = {0};
 	XEvent focus_event = {.xfocus = {.mode = NotifyGrab, .window = 2}};
-	assert(LENGTH(tags) == 9 && TAGMASK == 511);
+	assert(LENGTH(tags) == 5 && TAGMASK == 31);
 	assert(!strcmp(layouts[0].symbol, "[]=") && !strcmp(layouts[1].symbol, "><>"));
 	selmon = &monitor;
 	{
@@ -467,7 +467,9 @@ main(void)
 			assert(launches == before + 10);
 			drw = &drawing;
 			click.xbutton.button = Button1;
-			click.xbutton.x = tagwidth(0) * LENGTH(tags) + 1;
+			click.xbutton.x = 1;
+			for (int i = 0; i < LENGTH(tags); i++)
+				click.xbutton.x += tagwidth(i);
 			buttonpress(&click);
 			assert(m.lt[m.sellt] == &layouts[0]);
 			click.xbutton.button = Button3;

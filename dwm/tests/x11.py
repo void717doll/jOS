@@ -409,8 +409,8 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
             resource_atom = x.XInternAtom(display, b'RESOURCE_MANAGER', 0)
             palette = b'dwm.selbackground: #315579\ndwm.background: #232425\n'
             x.XChangeProperty(display, root, resource_atom, 31, 8, 0, palette, len(palette))
-            wait_for(lambda: bar_pixel(8, 767) == 0x315579, 'active workspace underline ignored theme')
-            assert bar_pixel(8, 764) == 0x232425
+            wait_for(lambda: bar_pixel(8, 767) == 0x315579, 'active workspace highlight ignored theme')
+            assert bar_pixel(8, 764) == 0x315579
             for app in ('dolphin', 'Editor'):
                 chord(0xffeb, ord('2'))
                 remote = window('remote', app=app)
@@ -514,9 +514,9 @@ with tempfile.TemporaryDirectory(prefix='dwm-x11-') as directory:
             wait_for(lambda: focused_window() == crowded[-1], 'crowded bar did not settle')
             x.XChangeProperty(display, crowded[0], x.XInternAtom(display, b'_NET_WM_ICON', 0),
                               6, 32, 0, icon, 3)
-            test.XTestFakeMotionEvent(display, 0, 310, 755, 0)
-            test.XTestFakeButtonEvent(display, 5, True, 0)
-            test.XTestFakeButtonEvent(display, 5, False, 0)
+            test.XTestFakeMotionEvent(display, 0, 500, 755, 0)
+            test.XTestFakeButtonEvent(display, 4, True, 0)
+            test.XTestFakeButtonEvent(display, 4, False, 0)
             x.XFlush(display)
             wait_for(icon_position, 'scrolling did not reveal overflow tasks')
             drag(icon_position() + 3, 755, 0, 0)

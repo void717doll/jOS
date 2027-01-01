@@ -667,7 +667,7 @@ buttonpress(XEvent *e)
 		if (i < LENGTH(tags)) {
 			click = ClkTagBar;
 			arg.ui = 1 << i;
-		} else if (ev->x >= x && ev->x < x + drw_fontset_getwidth(drw, selmon->ltsymbol) + 2 * barpad)
+		} else if (ev->x >= x && ev->x < x + TEXTW(selmon->ltsymbol))
 			click = ClkLtSymbol;
 		else if (ev->x >= statusx) {
 			click = ClkStatusText;
@@ -1158,7 +1158,7 @@ void
 drawbar(Monitor *m)
 {
 	int x, w, tw = 0;
-	int lw = drw_fontset_getwidth(drw, m->ltsymbol) + 2 * barpad;
+	int lw = TEXTW(m->ltsymbol);
 	int stw = m == systraytomon(NULL) ? getsystraywidth() : 0;
 	unsigned int i, occ = 0, urg = 0, n = 0;
 	Client *c, *leader, *groups[64] = {0};
@@ -1213,17 +1213,14 @@ drawbar(Monitor *m)
 	for (i = 0; i < LENGTH(tags); i++) {
 		w = tagwidth(i);
 		int active = m->tagset[m->seltags] & (1 << i);
-		drw_setscheme(drw, scheme[urg & (1 << i) ? SchemeWarn : SchemeNorm]);
-		drw_text(drw, x, 0, w, bh, barpad, tags[i], 0);
-		if (active) {
-			drw_setscheme(drw, scheme[SchemeSel]);
-			drw_rect(drw, x + 2, bh - 2, w - 4, 2, 1, 1);
-		} else if (occ & (1 << i))
-			drw_rect(drw, x + w / 2 - 1, bh - 3, 2, 2, 1, 0);
+		drw_setscheme(drw, scheme[active ? SchemeSel : SchemeNorm]);
+		drw_text(drw, x, 0, w, bh, lrpad / 2, tags[i], urg & (1 << i));
+		if (occ & (1 << i))
+			drw_rect(drw, x + w / 2 - 1, bh - 3, 2, 2, 1, urg & (1 << i));
 		x += w;
 	}
 	drw_setscheme(drw, scheme[SchemeNorm]);
-	drw_text(drw, x, 0, lw, bh, barpad, m->ltsymbol, 0);
+	drw_text(drw, x, 0, lw, bh, lrpad / 2, m->ltsymbol, 0);
 	x += lw;
 
 	m->pages = 1;

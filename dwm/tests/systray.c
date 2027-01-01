@@ -91,6 +91,7 @@ int main(void)
 	mons = selmon = &first;
 	first.next = &second;
 	bh = 24;
+	lrpad = 16;
 	root = 1;
 	for (int i = 0; i < NetLast; i++) netatom[i] = 100 + i;
 	for (int i = 0; i < XLast; i++) xatom[i] = 200 + i;
@@ -134,7 +135,7 @@ int main(void)
 	assert(mapped[401] && mapped[400]);
 	selmon = &second;
 	drawbars();
-	assert(layoutx == (8 + 2 * barpad) * LENGTH(tags));
+	assert(layoutx == 8 * strlen("i" "ii" "iii" "iv" "v") + lrpad * LENGTH(tags));
 	assert(widths[100] == 1000 && widths[101] == 712 && positions[400] == 712);
 	second.showbar = 0;
 	updatesystray();

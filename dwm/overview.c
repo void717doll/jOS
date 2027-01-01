@@ -37,7 +37,7 @@ static Fnt *numbers;
 static Picture buffer;
 static Pixmap wallpaper;
 static int originx, originy;
-static Preview *strip[10];
+static Preview *strip[LENGTH(tags) + 1];
 static int workspace, stripx, tilew, tileh;
 static Clr *normal, *selected;
 static Preview *windows, **items;
@@ -77,7 +77,7 @@ setlabel(Preview *p)
 		XFetchName(dpy, p->win, &name);
 	unsigned long *tag = (unsigned long *)property(p->win, desktop, 32, &len);
 	p->tag = tag && *tag < LENGTH(strip) - 1 ? *tag + 1 : 0;
-	snprintf(p->label, sizeof p->label, "%d   %s", p->tag,
+	snprintf(p->label, sizeof p->label, "%s   %s", p->tag ? tags[p->tag - 1] : "-",
 	         name ? name : "untitled");
 	XFree(name);
 	XFree(tag);
@@ -236,7 +236,7 @@ drawstrip(void)
 	for (int i = 1; i < LENGTH(strip); i++) {
 		if (!strip[i])
 			continue;
-		char number[] = { '0' + i, 0 };
+		const char *number = tags[i - 1];
 		Clr *scheme = workspace == i ? selected : normal;
 		drw_setscheme(drw, scheme);
 		drw_rect(drw, x, padding, tilew, tileh, 1, 1);
@@ -248,7 +248,8 @@ drawstrip(void)
 		drw_setfontset(drw, numbers);
 		int size = MIN((int)numbers->h + 4, MIN(tilew, tileh));
 		int digit = drw_fontset_getwidth(drw, number);
-		drw_text(drw, x, padding + tileh - size, size, size, MAX(0, (size - digit) / 2), number, 0);
+		int width = MIN(tilew, MAX(size, digit + 4));
+		drw_text(drw, x, padding + tileh - size, width, size, MAX(0, (width - digit) / 2), number, 0);
 		drw_setfontset(drw, regular);
 		XSetForeground(dpy, drw->gc, scheme[ColFg].pixel);
 		XDrawRectangle(dpy, drw->drawable, drw->gc, x, padding, tilew - 1, tileh - 1);
