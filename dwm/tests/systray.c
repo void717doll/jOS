@@ -135,7 +135,7 @@ int main(void)
 	assert(mapped[401] && mapped[400]);
 	selmon = &second;
 	drawbars();
-	assert(layoutx == 8 * strlen("i" "ii" "iii" "iv" "v") + lrpad * LENGTH(tags));
+	assert(layoutx == (8 + lrpad) * LENGTH(tags));
 	assert(widths[100] == 1000 && widths[101] == 712 && positions[400] == 712);
 	second.showbar = 0;
 	updatesystray();

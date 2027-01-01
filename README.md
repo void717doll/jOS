@@ -97,7 +97,7 @@ are linux-only.
 | scroll or `page up` / `page down` | browse pages of up to 12 windows |
 | type or press `ctrl+f` in the overview | filter by title, app or workspace. `esc` clears search |
 | `ctrl+q`, middle-click or `×` in either view | close one window or confirm closing a group in the list |
-| `super+1`–`5` | switch workspace (i, ii, iii, iv, v) |
+| `super+1`–`5` | switch workspace |
 | `super+shift+1`–`5` | move the focused window to a workspace |
 | `super+shift+=` / `super+shift+-` | group windows into tabs / detach a tab |
 | `ctrl+tab` / `ctrl+shift+tab` | next / previous tab |

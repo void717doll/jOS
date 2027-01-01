@@ -1,4 +1,4 @@
-static const char *tags[] = { "i", "ii", "iii", "iv", "v" };
+static const char *tags[] = { "1", "2", "3", "4", "5" };
 static const int barpad = 5;
 static const unsigned int titlebarheight = 30;
 static const unsigned int gappx     = 6;
