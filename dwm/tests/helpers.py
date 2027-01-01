@@ -88,12 +88,12 @@ printf '64 bytes from 192.0.2.1: icmp_seq=1 ttl=64 time=43.1 ms\n'
     for condition, icon in (('Sunny', ''), ('Clear', ''), ('Partly cloudy', ''),
                             ('Light rain', ''), ('Light drizzle', ''), ('Snow', ''),
                             ('Mist', ''), ('Thunderstorm', '')):
-        assert weather('+72°F|' + condition) == f'{icon} +72°F {condition.lower()}'
+        assert weather('+72°F|' + condition) == f'{icon} 72°F'
     curl_args = Path(str(trace) + '.curl').read_text().splitlines()
     assert 'https://wttr.in/Oceanside?u&lang=en' in curl_args
     assert 'format=%t|%C' in curl_args
     assert curl_args[curl_args.index('--max-time') + 1] == '4'
-    assert weather('-5°F|Snow') == ' -5°F snow'
+    assert weather('-5°F|Snow') == ' -5°F'
     for response in ('', '<html>error</html>', 'oops|Sunny', '+72°F|bad\x03colour',
                      '+72°F|Sunny\nerror', '+72°F|' + 'a' * 100):
         assert weather(response) == ' n/a'
