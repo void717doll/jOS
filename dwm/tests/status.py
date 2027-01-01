@@ -118,7 +118,10 @@ esac
         assert f'\x0b{color}\x01\x0c' in Path(str(trace) + '.bar').read_text()
         awake.touch()
     bar = Path(str(trace) + '.bar').read_text()
-    assert '\x1e\x1f' in bar
+    assert '' not in bar and '\x1e' not in bar
+    script(bindir / 'dwm-updates', 'echo "?"\n')
+    run('--refresh')
+    assert '' not in Path(str(trace) + '.bar').read_text()
     (bindir / 'dwm-updates').unlink()
     run('--check-battery')
     assert not trace.exists(), 'initial ac state should not notify'

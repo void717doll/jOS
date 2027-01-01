@@ -132,10 +132,8 @@ sample_status() {
 		notification_text=$(printf '   \034%s\035' "$bell")
 	fi
 	updates=
-	if count=$("$bindir/dwm-updates" --count 2>/dev/null); then
-		if [[ ! $count =~ ^[1-9][0-9]*$ ]]; then
-			updates=$(printf '   \036\037')
-		elif [ "${1:-}" = color ]; then
+	if count=$("$bindir/dwm-updates" --count 2>/dev/null) && [[ $count =~ ^[1-9][0-9]*$ ]]; then
+		if [ "${1:-}" = color ]; then
 			updates=$(printf '   \036\004\001 %s\037' "$count")
 		else
 			updates="    $count"
