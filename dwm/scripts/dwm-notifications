@@ -146,7 +146,7 @@ def center(groups):
     window.add(panel)
     status = Gtk.Label(xalign=0, wrap=True)
     panel.pack_start(status, False, False, 0)
-    scroll = Gtk.ScrolledWindow()
+    scroll = Gtk.ScrolledWindow(vexpand=True)
     scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
     panel.add(scroll)
     history = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
