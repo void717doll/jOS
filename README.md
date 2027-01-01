@@ -13,7 +13,7 @@ why dwm? idk. lol.
 - **taskbar groups** — open 44 dolphin windows and you get one entry. click to
   cycle, right-click to close them all on that workspace. close one and the
   next dolphin window comes forward.
-- **tabs** — put windows from different apps in the same frame with tabbed.
+- **tabs** — dwm groups windows from different apps in one frame. groups survive a dwm restart.
 - **titlebars in dwm** — drag floating windows by the titlebar, resize from the
   edges, or hide the titlebars. switch between cherry tiling and berry floating.
 - **focus and restart** — keep typing when a new window opens. restart dwm
@@ -56,7 +56,7 @@ install the compiler and x11 sets, then run `./deploy.sh` as your desktop
 user. setup uses `doas pkg_add`. log in through xenodm. if you already have
 a custom `~/.xsession`, end it with `exec "$HOME/.local/bin/dwm-session"`.
 
-the openbsd port includes dwm, st, dmenu, tabbed, themes and the window list.
+the openbsd port includes dwm, st, dmenu, themes and the window list.
 desktop menus, notifications, capture tools, media integration and automount
 are linux-only.
 
@@ -98,6 +98,10 @@ are linux-only.
 | `super+shift+1`–`9` | move the focused window to a workspace |
 | `super+shift+=` / `super+shift+-` | group windows into tabs / detach a tab |
 | `ctrl+tab` / `ctrl+shift+tab` | next / previous tab |
+| `ctrl+1`–`9`, `ctrl+0` | select tabs 1–10 |
+| `ctrl+shift+j` / `ctrl+shift+k` | move the selected tab left / right |
+| click / scroll on the titlebar | select a tab / cycle tabs |
+| right-click / middle-click a tab | detach / close |
 | `ctrl+shift+w` | close the selected tab |
 | `super+shift+q` | close the focused window |
 

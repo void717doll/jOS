@@ -21,7 +21,7 @@ test ! -e "$HOME/packages"
 grep -q '^pkg_add gmake ' "$HOME/packages"
 test -x "$HOME/.xsession"
 grep -Fq "$PREFIX/bin/dwm-session" "$HOME/.xsession"
-for name in dwm st tabbed dmenu dwm-session dwm-status dwm-window-menu dwm-calendar; do
+for name in dwm st dmenu dwm-session dwm-status dwm-window-menu dwm-calendar; do
 	test -x "$PREFIX/bin/$name"
 done
 test "$("$PREFIX/bin/dwm-action" volume-down-small)" = 'output.level=-0.01'

@@ -75,7 +75,7 @@ esac
 case "$prefix" in
 *[!a-zA-Z0-9_./-]*) printf 'jOS: PREFIX must not contain spaces or shell characters\n' >&2; exit 1 ;;
 esac
-for project in "$source_dir" "$source_dir/../dmenu" "$source_dir/../tabbed" "$source_dir/../st" "$source_dir/../slock"; do
+for project in "$source_dir" "$source_dir/../dmenu" "$source_dir/../st" "$source_dir/../slock"; do
 	[ -f "$project/Makefile" ] || { printf 'jOS: missing bundle component: %s\n' "$project" >&2; exit 1; }
 done
 PATH="$PATH:$prefix/bin:$HOME/.local/bin:${CARGO_HOME:-$HOME/.cargo}/bin"

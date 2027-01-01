@@ -41,7 +41,7 @@ fi
 
 export PATH="/usr/local/bin:/usr/X11R6/bin:$PATH"
 export CPPFLAGS="-D_BSD_SOURCE ${CPPFLAGS:-}"
-for project in st dmenu tabbed dwm; do
+for project in st dmenu dwm; do
 	target=install
 	# openbsd uses the system terminal database.
 	[ "$project" != st ] || target=install-files
