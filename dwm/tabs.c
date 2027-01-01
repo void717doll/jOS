@@ -350,13 +350,8 @@ tabclick(Client *c, XButtonEvent *ev)
 	else if (ev->button == Button2) {
 		sendevent(t->items[index]->win, wmatom[WMDelete], NoEventMask, wmatom[WMDelete], CurrentTime, 0, 0, 0);
 		return 1;
-	} else if (ev->button == Button3) {
-		focus(t->items[index]);
-		ungrouptab(NULL);
-		return 1;
-	} else if (ev->button == Button1) {
-		focus(t->items[index]);
-		movemouse(&(Arg){.v = ev});
+	} else if (ev->button == Button1 || ev->button == Button3) {
+		titlepress(t->items[index], ev);
 		return 1;
 	} else
 		return 0;

@@ -7,6 +7,16 @@ reset_hotcorner() {
 trap reset_hotcorner EXIT
 
 monitor=${1:-0}
+if [ "${2:-}" = --title ]; then
+	choice=$(printf '%s\n' "$5" "$4" minimize "$6" close | sed '/^$/d' |
+		dmenu -m "$monitor" -i -l 5 -p window) || exit 0
+	case $choice in
+	maximize|restore|minimize|tile|float|detach|close)
+		xprop -id "$3" -f _DWM_TITLE_ACTION 8s -set _DWM_TITLE_ACTION "$choice" ;;
+	esac
+	exit 0
+fi
+
 if [ "${2:-}" = --group ]; then
 	choice=$(printf 'cancel\nclose all\n' | dmenu -m "$monitor" -l 2 -p "$3") || exit 0
 	shift 3

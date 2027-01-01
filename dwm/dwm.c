@@ -645,10 +645,7 @@ buttonpress(XEvent *e)
 	if ((c = titleclient(ev->window))) {
 		if (HASTABS(c) && tabclick(c, ev))
 			return;
-		focus(c);
-		restack(c->mon);
-		if (ev->button == Button1)
-			movemouse(&(Arg){.v = ev});
+		titlepress(c, ev);
 		return;
 	}
 	click = ClkRootWin;
@@ -1895,8 +1892,13 @@ movemouse(const Arg *arg)
 		}
 	} while (ev.type != ButtonRelease);
 	XUngrabPointer(dpy, CurrentTime);
-	if (title && (abs(ev.xbutton.x - x) > 5 || abs(ev.xbutton.y - y) > 5)
-	    && droptab(c, ev.xbutton.x, ev.xbutton.y))
+	if (title && abs(ev.xbutton.x - x) <= 5 && abs(ev.xbutton.y - y) <= 5 && !moved) {
+		if (c == selmon->sel)
+			titleclick(c, title);
+		return;
+	}
+	lasttitle = None;
+	if (title && droptab(c, ev.xbutton.x, ev.xbutton.y))
 		return;
 	if (moved)
 		arrange(c->mon);
@@ -1947,6 +1949,26 @@ propertynotify(XEvent *e)
 		return;
 	}
 
+	if (ev->atom == titleaction && ev->state == PropertyNewValue) {
+		char action[32];
+		c = wintoclient(ev->window);
+		if (!c || c != selmon->sel || !gettextprop(c->win, titleaction, action, sizeof action))
+			return;
+		XDeleteProperty(dpy, c->win, titleaction);
+		if ((!strcmp(action, "maximize") && c->snapmode != 5) ||
+		    (!strcmp(action, "restore") && c->snapmode == 5))
+			snapwindow(&(Arg){.i = 5});
+		else if (!strcmp(action, "minimize"))
+			minimize(NULL);
+		else if (!strcmp(action, "detach") && HASTABS(c))
+			ungrouptab(NULL);
+		else if ((!strcmp(action, "tile") && c->isfloating) ||
+		         (!strcmp(action, "float") && !c->isfloating))
+			togglefloating(NULL);
+		else if (!strcmp(action, "close"))
+			sendevent(c->win, wmatom[WMDelete], NoEventMask, wmatom[WMDelete], CurrentTime, 0, 0, 0);
+		return;
+	}
 	if (ev->window == root && ev->atom == logoutatom && ev->state == PropertyNewValue) {
 		char command[16];
 		if (gettextprop(root, logoutatom, command, sizeof command) && !strcmp(command, "yes"))
@@ -2738,6 +2760,7 @@ setup(int restoring)
 	wmatom[WMState] = XInternAtom(dpy, "WM_STATE", False);
 	wmatom[WMTakeFocus] = XInternAtom(dpy, "WM_TAKE_FOCUS", False);
 	netatom[NetActiveWindow] = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False);
+	titleaction = XInternAtom(dpy, "_DWM_TITLE_ACTION", False);
 	netwmicon = XInternAtom(dpy, "_NET_WM_ICON", False);
 	netwmpid = XInternAtom(dpy, "_NET_WM_PID", False);
 	netwmdesktop = XInternAtom(dpy, "_NET_WM_DESKTOP", False);

@@ -106,7 +106,9 @@ are linux-only.
 | drag a tab along the bar / off the bar | reorder / detach |
 | drag a tab or blank titlebar onto another titlebar | merge on the same monitor |
 | `super` + left drag in a window | move the whole group |
-| right-click / middle-click a tab | detach / close |
+| double-click a titlebar or tab | maximize / restore |
+| right-click a titlebar or tab | window actions, including detach for tabs |
+| middle-click a tab | close |
 | `ctrl+shift+w` | close the selected tab |
 | `super+shift+q` | close the focused window |
 

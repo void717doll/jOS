@@ -156,6 +156,50 @@ groupmenu(Client *c)
 	free(args);
 }
 
+static Atom titleaction;
+static Window lasttitle;
+static Time lastclick;
+static int clickx, clicky;
+
+static void
+titlepress(Client *c, XButtonEvent *ev)
+{
+	focus(c);
+	restack(c->mon);
+	if (ev->button == Button1) {
+		movemouse(&(Arg){.v = ev});
+		return;
+	}
+	if (ev->button != Button3)
+		return;
+
+	char monitor[16], id[32];
+	snprintf(monitor, sizeof monitor, "%d", c->mon->num);
+	snprintf(id, sizeof id, "%lu", c->win);
+	const char *mode = "";
+	if (c->mon->lt[c->mon->sellt]->arrange && !c->isark && !c->scratch)
+		mode = c->isfloating ? "tile" : "float";
+	const char *args[] = {"dwm-window-menu", monitor, "--title", id,
+	                     c->snapmode == 5 ? "restore" : "maximize",
+	                     HASTABS(c) ? "detach" : "", mode, NULL};
+	spawn(&(Arg){.v = args});
+}
+
+static void
+titleclick(Client *c, const XButtonEvent *ev)
+{
+	if (lasttitle == c->win && ev->time - lastclick <= 350 &&
+	    abs(ev->x_root - clickx) <= 5 && abs(ev->y_root - clicky) <= 5) {
+		lasttitle = None;
+		snapwindow(&(Arg){.i = 5});
+		return;
+	}
+	lasttitle = c->win;
+	lastclick = ev->time;
+	clickx = ev->x_root;
+	clicky = ev->y_root;
+}
+
 #include "tabs.c"
 
 void
