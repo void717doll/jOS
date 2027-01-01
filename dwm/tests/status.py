@@ -143,8 +143,8 @@ esac
     assert Path(str(trace) + '.sound').read_text().strip().endswith('power-unplug.oga')
     run('--refresh', MUTE='yes')
     bar = Path(str(trace) + '.bar').read_text()
-    assert ' \x01 30%\x01 ' in bar
-    assert '\x0f\x01 \x0473%\x01\x10 \x01 muted\x01' in bar
+    assert '  \x01 30%\x01  ' in bar
+    assert '\x0f\x01 \x0473%\x01\x10  \x01 muted\x01' in bar
     assert '\x18\x04 on\x19\x01' in bar
     run('--refresh', POWER_PROFILE='power-saver')
     assert '\x0f\x02 \x0473%\x01\x10' in Path(str(trace) + '.bar').read_text()
@@ -433,7 +433,7 @@ with open(os.environ['BAR_LOG'], 'a') as output:
         wait_bar('\x01 \x0460%', 3)
         rendered = json.loads(bar_log.read_text().splitlines()[-1])
         check_clock(rendered)
-        assert "\x10 \x01" in rendered
+        assert "\x10  \x01" in rendered
         (battery / 'capacity').write_text('5\n')
         os.write(event_fd, b'power_supply\n')
         wait_bar('\x02 \x035%\x01')

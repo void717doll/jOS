@@ -110,14 +110,14 @@ int main(void)
 	assert(systray->icons && !systray->icons->next && parents[401] == 400);
 	assert(message.xclient.message_type == xatom[Xembed]);
 	assert(message.xclient.data.l[1] == XEMBED_EMBEDDED_NOTIFY);
-	assert(getsystraywidth() == 28 && widths[100] == 972 && widths[101] == 800);
-	assert(positions[400] == -28 && statusx == 1000 - 28 - 50);
+	assert(getsystraywidth() == 34 && widths[100] == 966 && widths[101] == 800);
+	assert(positions[400] == -34 && statusx == 1000 - 34 - 50);
 	clientmessage(&event);
 	assert(!systray->icons->next);
 
 	event.xresizerequest = (XResizeRequestEvent){.window = 401, .width = 64, .height = 32};
 	resizerequest(&event);
-	assert(widths[401] == 36 && heights[401] == 18 && widths[100] == 954);
+	assert(widths[401] == 36 && heights[401] == 18 && widths[100] == 948);
 	event.xresizerequest.height = 0;
 	resizerequest(&event);
 	assert(widths[401] == 72);
@@ -135,7 +135,7 @@ int main(void)
 	selmon = &second;
 	drawbars();
 	assert(layoutx == (8 + 2 * barpad) * LENGTH(tags));
-	assert(widths[100] == 1000 && widths[101] == 718 && positions[400] == 718);
+	assert(widths[100] == 1000 && widths[101] == 712 && positions[400] == 712);
 	second.showbar = 0;
 	updatesystray();
 	assert(!mapped[400]);
